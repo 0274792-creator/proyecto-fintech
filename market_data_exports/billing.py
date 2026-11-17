@@ -1,8 +1,13 @@
-"""Subscription quotas and optional Mercado Pago preapproval integration."""
+"""Subscription quotas and optional Mercado Pago preapproval integration.
+
+Subscription status changes only when Mercado Pago sends a signed webhook. The
+browser's return from checkout never changes a plan; it only reports what the
+webhook has already recorded.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from collections.abc import Generator
 import hashlib
@@ -11,6 +16,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import threading
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -24,6 +30,14 @@ PLANS: dict[str, dict[str, Any]] = {
     "advanced": {"name": "Avanzado", "price_mxn": 999, "downloads": None, "analytics": True},
 }
 MERCADO_PAGO_API = "https://api.mercadopago.com"
+# A checkout that has not been confirmed by webhook within this window is treated
+# as abandoned, so the visitor can start a new one instead of being blocked forever.
+PENDING_CHECKOUT_TTL = timedelta(hours=1)
+# Mercado Pago webhook topics that describe a subscription (preapproval) change.
+SUBSCRIPTION_WEBHOOK_TYPES = {"subscription_preapproval", "preapproval"}
+
+_initialized_paths: set[str] = set()
+_init_lock = threading.Lock()
 
 
 @contextmanager
@@ -39,6 +53,16 @@ def _connect(db_path: Path | str | None = None) -> Generator[sqlite3.Connection,
 
 
 def initialize_database(db_path: Path | str | None = None) -> None:
+    """Create tables once per database file per process (not on every request)."""
+    key = str(Path(db_path) if db_path is not None else DB_PATH)
+    with _init_lock:
+        if key in _initialized_paths and Path(key).exists():
+            return
+        _create_tables(db_path)
+        _initialized_paths.add(key)
+
+
+def _create_tables(db_path: Path | str | None = None) -> None:
     with _connect(db_path) as connection:
         connection.executescript(
             """
@@ -154,16 +178,23 @@ def create_preapproval(user_id: str, plan_id: str, email: str) -> dict[str, str]
         raise ValueError("Escribe un correo electrónico válido para Mercado Pago.")
 
     initialize_database()
+    expire_stale_pending(user_id)
     with _connect() as connection:
         existing = connection.execute(
             "SELECT status FROM subscriptions WHERE user_id = ? "
             "ORDER BY updated_at DESC LIMIT 1",
             (user_id,),
         ).fetchone()
-    if existing and existing["status"] in {"authorized", "pending"}:
+    if existing and existing["status"] == "authorized":
         raise ValueError(
-            "Ya existe una suscripción activa o pendiente para esta cuenta. "
+            "Ya existe una suscripción activa para esta cuenta. "
             "Cancélala en Mercado Pago antes de iniciar otro plan."
+        )
+    if existing and existing["status"] == "pending":
+        minutes = int(PENDING_CHECKOUT_TTL.total_seconds() // 60)
+        raise ValueError(
+            "Tienes un pago en proceso. Si lo abandonaste, podrás iniciar otro "
+            f"en un máximo de {minutes} minutos."
         )
 
     access_token = os.environ.get("MP_ACCESS_TOKEN")
@@ -203,30 +234,95 @@ def create_preapproval(user_id: str, plan_id: str, email: str) -> dict[str, str]
     return {"checkout_url": checkout_url}
 
 
-def refresh_preapproval(provider_id: str, user_id: str | None = None) -> str:
+def expire_stale_pending(user_id: str, db_path: Path | str | None = None) -> int:
+    """Mark checkouts never confirmed by webhook within the TTL as abandoned."""
+    initialize_database(db_path)
+    cutoff = (datetime.now(timezone.utc) - PENDING_CHECKOUT_TTL).isoformat()
+    with _connect(db_path) as connection:
+        cursor = connection.execute(
+            "UPDATE subscriptions SET status = 'expired' "
+            "WHERE user_id = ? AND status = 'pending' AND updated_at < ?",
+            (user_id, cutoff),
+        )
+        return cursor.rowcount
+
+
+def local_subscription_status(provider_id: str, user_id: str, db_path: Path | str | None = None) -> str:
+    """Status already recorded by webhooks for this visitor's checkout. No provider call."""
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT status FROM subscriptions WHERE lower(provider_id) = lower(?) AND user_id = ?",
+            (provider_id, user_id),
+        ).fetchone()
+    if row is None:
+        return "unverified"
+    return "authorized" if row["status"] == "authorized" else "pending"
+
+
+def handle_webhook(query: str, body: bytes = b"") -> str:
+    """Apply one signed Mercado Pago webhook. Returns a short outcome label.
+
+    The signature covers only the resource id, request id and timestamp, not the
+    status, so the status is read back from Mercado Pago with the merchant's own
+    access token (a free call; Mercado Pago charges only its payment commission).
+    Topics other than subscription changes are acknowledged and ignored so that
+    Mercado Pago does not keep retrying them.
+    """
+    topic = webhook_topic(query, body)
+    if topic not in SUBSCRIPTION_WEBHOOK_TYPES:
+        return "ignored"
+    provider_id = parse_data_id(query)
+    if not provider_id:
+        return "ignored"
+    try:
+        return refresh_preapproval(provider_id)
+    except UnknownSubscription:
+        # Not created by this deployment (or already removed): acknowledge, don't retry.
+        return "ignored"
+
+
+def refresh_preapproval(provider_id: str, db_path: Path | str | None = None) -> str:
+    """Read the authoritative preapproval status after a verified webhook."""
     access_token = os.environ.get("MP_ACCESS_TOKEN")
     if not access_token:
         raise BillingNotConfigured("Mercado Pago aún no está configurado.")
-    initialize_database()
-    with _connect() as connection:
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
         row = connection.execute(
-            "SELECT user_id, plan_id FROM subscriptions WHERE provider_id = ?",
+            "SELECT user_id, plan_id, provider_id FROM subscriptions WHERE lower(provider_id) = lower(?)",
             (provider_id,),
         ).fetchone()
-    if row is None or (user_id is not None and row["user_id"] != user_id):
-        raise ValueError("No se encontró una autorización pendiente para esta cuenta.")
+    if row is None:
+        raise UnknownSubscription(provider_id)
 
-    remote = _mp_request("GET", f"/preapproval/{provider_id}", access_token)
+    stored_id = row["provider_id"]
+    remote = _mp_request("GET", f"/preapproval/{stored_id}", access_token)
     expected_reference = f"marketlens:{row['user_id']}:{row['plan_id']}"
     status = str(remote.get("status", "unknown"))
     if remote.get("external_reference") != expected_reference:
         raise BillingError("No se pudo validar la referencia de la suscripción.")
-    with _connect() as connection:
+    with _connect(db_path) as connection:
         connection.execute(
             "UPDATE subscriptions SET status = ?, updated_at = ? WHERE provider_id = ?",
-            (status, datetime.now(timezone.utc).isoformat(), provider_id),
+            (status, datetime.now(timezone.utc).isoformat(), stored_id),
         )
     return status
+
+
+def webhook_topic(query: str, body: bytes = b"") -> str:
+    from urllib.parse import parse_qs
+
+    params = parse_qs(query)
+    topic = params.get("type", params.get("topic", [""]))[0]
+    if not topic and body:
+        try:
+            payload = json.loads(body.decode("utf-8"))
+            if isinstance(payload, dict):
+                topic = str(payload.get("type") or payload.get("topic") or "")
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            topic = ""
+    return topic.strip().lower()
 
 
 def verify_webhook_signature(headers: Any, query: str, secret: str | None = None) -> bool:
@@ -247,7 +343,8 @@ def verify_webhook_signature(headers: Any, query: str, secret: str | None = None
         return False
     if abs(int(time.time()) - int(timestamp)) > 300:
         return False
-    data_id = parse_data_id(query)
+    # Mercado Pago signs the lowercase form of alphanumeric ids.
+    data_id = parse_data_id(query).lower()
     manifest = f"id:{data_id};request-id:{request_id};ts:{timestamp};"
     expected = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, received)
@@ -258,7 +355,7 @@ def parse_data_id(query: str) -> str:
 
     params = parse_qs(query)
     data_id = params.get("data.id", params.get("id", [""]))[0]
-    return data_id.strip().lower()
+    return data_id.strip()
 
 
 def _mp_request(method: str, path: str, access_token: str, payload: dict | None = None) -> dict:
@@ -290,3 +387,7 @@ class BillingError(Exception):
 
 class BillingNotConfigured(BillingError):
     """The environment does not contain production checkout configuration."""
+
+
+class UnknownSubscription(ValueError):
+    """A webhook referenced a preapproval this deployment never created."""

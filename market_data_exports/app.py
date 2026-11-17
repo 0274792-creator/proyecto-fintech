@@ -1,5 +1,8 @@
 """Local MarketLens web app for querying and exporting historical market data."""
 
+from __future__ import annotations
+
+
 from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -21,9 +24,9 @@ from billing import (
     account_status,
     check_download_available,
     create_preapproval,
-    parse_data_id,
+    handle_webhook,
+    local_subscription_status,
     record_download,
-    refresh_preapproval,
     verify_webhook_signature,
 )
 from market_data_download import ASSET_TICKERS, download_market_data
@@ -71,6 +74,20 @@ def calculate_returns(data: pd.DataFrame) -> list[dict]:
             }
         )
     return results
+
+
+def report_access(account: dict) -> dict:
+    """Which comparison-report sections a plan may see (same gates as /api/data).
+
+    Free: base-100 chart only. Basic: + cumulative return and CAGR.
+    Intermediate/Advanced (or demo preview): + volatility, drawdown and Sharpe.
+    """
+    if DEMO_MODE:
+        return {"returns": True, "risk": True}
+    return {
+        "returns": bool(account.get("metrics_enabled")),
+        "risk": bool(account.get("analytics_enabled")),
+    }
 
 
 def parse_query(query: str) -> tuple[list[str], str, str]:
@@ -395,7 +412,8 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             )
             return
 
-        self._send_report_html(render_report_html(report))
+        account = account_status(self._user_id())
+        self._send_report_html(render_report_html(report, report_access(account)))
 
     def _request_json(self) -> dict:
         length = int(self.headers.get("Content-Length", "0"))
@@ -429,30 +447,34 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         self._send_json(result)
 
     def _billing_return(self, query: str) -> None:
+        """Report the status the webhook already recorded; never change it here.
+
+        The return URL is controlled by the browser, so it is not trusted to
+        activate a plan. Only signed webhooks update subscription status.
+        """
         params = parse_qs(query)
         provider_id = params.get("preapproval_id", params.get("id", [""]))[0]
         message = "pending"
         if provider_id:
-            try:
-                message = refresh_preapproval(provider_id, self._user_id())
-            except (BillingError, ValueError):
-                message = "unverified"
+            message = local_subscription_status(provider_id, self._user_id())
         self.send_response(303)
         self.send_header("Location", f"/?subscription={message}#plans")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def _mercado_pago_webhook(self, query: str) -> None:
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        body = self.rfile.read(min(length, 10_000)) if length > 0 else b""
         if not verify_webhook_signature(self.headers, query):
-            self._send_json({"error": "Firma de notificación no válida."}, 401)
+            self._send_json({"error": "Firma de notificación no válida."}, 401, set_cookie=False)
             return
-        provider_id = parse_data_id(query)
         try:
-            status = refresh_preapproval(provider_id)
-        except (BillingError, ValueError):
-            self._send_json({"error": "No se pudo actualizar la suscripción."}, 502)
+            outcome = handle_webhook(query, body)
+        except BillingError:
+            # Transient provider problem: a non-2xx makes Mercado Pago retry later.
+            self._send_json({"error": "No se pudo actualizar la suscripción."}, 502, set_cookie=False)
             return
-        self._send_json({"received": True, "subscription_status": status}, set_cookie=False)
+        self._send_json({"received": True, "subscription_status": outcome}, set_cookie=False)
 
     def log_message(self, format: str, *args: object) -> None:
         print(f"[{self.log_date_time_string()}] {format % args}")

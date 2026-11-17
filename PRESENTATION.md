@@ -91,7 +91,7 @@ The product does what the repository actually supports today: fetch, clean, and 
 Core User Flow
 
 ### EXACT TEXT TO PUT ON THE SLIDE
-1. Asset/ticker is configured in `ASSET_TICKERS`
+1. User picks up to 5 assets (defaults in `ASSET_TICKERS` or Yahoo Finance search)
 2. Platform retrieves historical market data
 3. Data is cleaned and normalized
 4. Dataset is exported
@@ -195,11 +195,11 @@ Technical Implementation
 
 ### EXACT TEXT TO PUT ON THE SLIDE
 Technology stack in the repository:
-- Python: orchestrates the market-data workflow
-- pandas: cleans and structures the dataset
-- yfinance: retrieves historical asset data
-- xlwt: writes Excel output
-- openpyxl: supports Excel workbook handling in the project environment
+- Python: orchestrates the workflow (standard-library web server and SQLite)
+- pandas / numpy: clean, structure and analyze the dataset
+- yfinance: retrieves free historical asset data from Yahoo Finance
+- xlwt: writes Excel output (openpyxl listed, not used)
+- Mercado Pago signed webhooks: drive subscription status
 
 Relevant repository files:
 - market_data_exports/market_data_download.py
@@ -324,7 +324,7 @@ The next direction is deliberately separated from current capability. It extends
 ### SLIDE TITLE
 Implementation Boundary
 ### EXACT SLIDE CONTENT
-IMPLEMENTED: asset/date selection, historical retrieval, OHLC candlesticks, price table, CSV export, SQLite monthly quota tracking, cumulative/annualized returns
+IMPLEMENTED: asset/date selection (up to 5), historical retrieval with 15-min cache, OHLC candlesticks, price table, CSV export, SQLite monthly quota tracking, cumulative/annualized returns, plan-gated comparison report with currency warnings, webhook-driven subscription status
 
 INTERMEDIO/AVANZADO PROPOSAL: heuristic triangle/rectangle detection and historical overlapping-window scenarios (21/63/252 sessions where data permits)
 
