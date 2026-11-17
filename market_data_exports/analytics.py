@@ -161,6 +161,17 @@ def comprehensive_risk_metrics(
     if price_column not in data.columns:
         return []
 
+    # Quote currency per asset, when known. Beta/alpha against a benchmark quoted
+    # in another currency would mix FX moves into the estimate, so it is omitted.
+    currency_by_asset: dict[str, str] = {}
+    if "currency" in data.columns:
+        for asset_name, values in data.groupby("asset")["currency"]:
+            known = values.dropna().astype(str).str.strip().str.upper()
+            known = known[known != ""]
+            if not known.empty:
+                currency_by_asset[asset_name] = known.iloc[0]
+    benchmark_currency = currency_by_asset.get(benchmark_asset)
+
     prepared = data[["asset", "date", price_column]].copy()
     prepared["date"] = pd.to_datetime(prepared["date"], errors="coerce")
     prepared[price_column] = pd.to_numeric(prepared[price_column], errors="coerce")
@@ -219,8 +230,13 @@ def comprehensive_risk_metrics(
         beta: float | None = None
         alpha_annualized: float | None = None
         benchmark_count = len(matched)
+        asset_currency = currency_by_asset.get(asset)
+        currency_mismatch = bool(
+            asset_currency and benchmark_currency and asset_currency != benchmark_currency
+        )
         if (
             asset != benchmark_asset
+            and not currency_mismatch
             and benchmark_count >= minimum_beta_observations
             and float(matched["benchmark"].var(ddof=1)) > 0
         ):
@@ -239,6 +255,11 @@ def comprehensive_risk_metrics(
         results.append(
             {
                 "asset": asset,
+                "currency": asset_currency,
+                "beta_omitted_reason": (
+                    f"Moneda distinta al índice de referencia ({asset_currency} vs {benchmark_currency})"
+                    if currency_mismatch and asset != benchmark_asset else None
+                ),
                 "start_date": first_date.date().isoformat(),
                 "end_date": last_date.date().isoformat(),
                 "price_basis": price_column,

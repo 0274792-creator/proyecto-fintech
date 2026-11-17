@@ -31,10 +31,12 @@ def build_comparison_report(
 
     series_by_asset: dict[str, pd.Series] = {}
     price_basis: dict[str, str] = {}
+    currencies: dict[str, str | None] = {}
     for name in assets:
         subset = raw.loc[raw["asset"] == name].copy()
         if subset.empty:
             raise ValueError(f"No se encontraron datos para {name} en las fechas seleccionadas.")
+        currencies[name] = _asset_currency(subset)
         subset["date"] = pd.to_datetime(subset["date"], errors="coerce")
         subset = subset.dropna(subset=["date"]).sort_values("date")
         selected = None
@@ -79,6 +81,7 @@ def build_comparison_report(
         end_value = float(prices[name].iloc[-1])
         columns.append({
             "asset": name,
+            "currency": currencies[name],
             "price_basis": price_basis[name],
             "first_price": start_value,
             "last_price": end_value,
@@ -111,7 +114,23 @@ def build_comparison_report(
         "highest_return_asset": winner["asset"],
         "lowest_volatility_asset": least_volatile["asset"] if least_volatile else None,
         "short_sample": len(prices) < 30,
+        "mixed_currencies": mixed_currencies(currencies.values()),
+        "unknown_currency": any(value is None for value in currencies.values()),
     }
+
+
+def _asset_currency(subset: pd.DataFrame) -> str | None:
+    if "currency" not in subset.columns:
+        return None
+    values = subset["currency"].dropna().astype(str).str.strip().str.upper()
+    values = values[values != ""]
+    return values.iloc[0] if not values.empty else None
+
+
+def mixed_currencies(currencies) -> bool:
+    """True when the known quote currencies differ (e.g. MXN vs USD)."""
+    known = {value for value in currencies if value}
+    return len(known) > 1
 
 
 def _pct(value: float | None, signed: bool = False) -> str:
@@ -190,26 +209,43 @@ def _chart_svg(report: dict) -> str:
     return "".join(parts)
 
 
-def render_report_html(report: dict) -> str:
-    """HTML report can be printed or saved as PDF directly from the browser."""
+def render_report_html(report: dict, access: dict | None = None) -> str:
+    """HTML report can be printed or saved as PDF directly from the browser.
+
+    ``access`` follows the plan gates: ``returns`` (Basic+) shows cumulative
+    return and CAGR; ``risk`` (Intermediate+) shows volatility, drawdown and
+    Sharpe. Omitted means everything is shown (used by tests and demo mode).
+    """
+    access = access or {"returns": True, "risk": True}
+    show_returns = bool(access.get("returns"))
+    show_risk = bool(access.get("risk"))
     comparison_rows = []
     legend = []
     for idx, asset in enumerate(report["assets"]):
         name = escape(asset["asset"])
+        if asset.get("currency"):
+            name_label = f"{name} <small>({escape(asset['currency'])})</small>"
+        else:
+            name_label = name
         color = COLORS[idx]
         legend.append(
-            f'<span class="legend-item"><i style="background:{color}"></i>{name}</span>'
+            f'<span class="legend-item"><i style="background:{color}"></i>{name_label}</span>'
         )
-        comparison_rows.append(
-            "<tr>"
-            f"<th scope='row'>{name}</th>"
-            f"<td>{_pct(asset['cumulative_return_pct'], signed=True)}</td>"
-            f"<td>{_pct(asset['cagr_pct'], signed=True)}</td>"
-            f"<td>{_pct(asset['annualized_volatility_pct'])}</td>"
-            f"<td>{_pct(asset['max_drawdown_pct'], signed=True)}</td>"
-            f"<td>{_num(asset['sharpe_ratio_rf0'])}</td>"
-            "</tr>"
-        )
+        cells = [f"<th scope='row'>{name_label}</th>"]
+        if show_returns:
+            cells.append(f"<td>{_pct(asset['cumulative_return_pct'], signed=True)}</td>")
+            cells.append(f"<td>{_pct(asset['cagr_pct'], signed=True)}</td>")
+        if show_risk:
+            cells.append(f"<td>{_pct(asset['annualized_volatility_pct'])}</td>")
+            cells.append(f"<td>{_pct(asset['max_drawdown_pct'], signed=True)}</td>")
+            cells.append(f"<td>{_num(asset['sharpe_ratio_rf0'])}</td>")
+        comparison_rows.append("<tr>" + "".join(cells) + "</tr>")
+
+    header_cells = ["<th>Activo</th>"]
+    if show_returns:
+        header_cells += ["<th>Rendimiento</th>", "<th>CAGR anual</th>"]
+    if show_risk:
+        header_cells += ["<th>Volatilidad anual</th>", "<th>Caída máxima</th>", "<th>Sharpe (rf=0)</th>"]
 
     best = escape(report["highest_return_asset"])
     least = (
@@ -217,15 +253,60 @@ def render_report_html(report: dict) -> str:
         if report["lowest_volatility_asset"] else None
     )
     observations = int(report["common_sessions"])
-    risks = (
-        f'La menor volatilidad observada correspondió a <strong>{least}</strong>. '
-        if least else "No hay suficientes observaciones para comparar volatilidad. "
+    if show_returns:
+        best_sentence = (
+            f"<strong>{best}</strong> tuvo el mayor rendimiento acumulado de los activos seleccionados. "
+            "Esto no significa que vaya a rendir más en el futuro."
+        )
+    else:
+        best_sentence = "La gráfica muestra cómo evolucionó cada activo desde una base común de 100."
+    if show_risk:
+        risks = (
+            f'<p>La menor volatilidad observada correspondió a <strong>{least}</strong>. '
+            "Una menor volatilidad histórica no garantiza menores pérdidas futuras.</p>"
+            if least else "<p>No hay suficientes observaciones para comparar volatilidad.</p>"
+        )
+    else:
+        risks = ""
+    locked = []
+    if not show_returns:
+        locked.append("rendimiento acumulado y CAGR (plan Básico o superior)")
+    if not show_risk:
+        locked.append("volatilidad, caída máxima y Sharpe (plan Intermedio o superior)")
+    locked_note = (
+        '<p class="note"><strong>Métricas de tu plan:</strong> este informe no incluye '
+        + " ni ".join(locked) + ". Consulta la sección Planes para ver qué incluye cada plan.</p>"
+        if locked else ""
     )
     short = (
         '<p class="warning"><strong>Muestra corta:</strong> menos de 30 sesiones comunes. '
         "Las estadísticas pueden ser muy inestables.</p>"
         if report["short_sample"] else ""
     )
+    if report.get("mixed_currencies"):
+        short += (
+            '<p class="warning"><strong>Monedas distintas:</strong> los activos cotizan en '
+            + escape(", ".join(sorted({a["currency"] for a in report["assets"] if a.get("currency")})))
+            + ". Cada línea refleja el cambio de precio en su propia moneda, sin conversión cambiaria, "
+            "por lo que la comparación mezcla el movimiento del activo con el del tipo de cambio.</p>"
+        )
+    elif report.get("unknown_currency"):
+        short += (
+            '<p class="note">No se pudo confirmar la moneda de cotización de todos los activos. '
+            "Si cotizan en monedas distintas, la comparación incluye el efecto del tipo de cambio.</p>"
+        )
+    if show_returns or show_risk:
+        table_section = f"""<section aria-labelledby="table-heading">
+<h2 id="table-heading">Rendimiento y riesgo comparados</h2>
+<div class="table-scroll"><table>
+<thead><tr>{''.join(header_cells)}</tr></thead>
+<tbody>{''.join(comparison_rows)}</tbody>
+</table></div>
+<p class="note">El rendimiento y el CAGR son variaciones históricas del precio. La volatilidad mide cambios diarios anualizados y la caída máxima refleja la mayor caída desde un máximo previo. El Sharpe supone una tasa libre de riesgo de 0%.</p>
+{locked_note}
+</section>"""
+    else:
+        table_section = f'<section aria-label="Métricas del plan">{locked_note}</section>'
     basis = ", ".join(
         f'{escape(asset["asset"])}: {"cierre ajustado" if asset["price_basis"] == "adj_close" else "cierre sin ajustar"}'
         for asset in report["assets"]
@@ -282,9 +363,8 @@ def render_report_html(report: dict) -> str:
 <section class="summary" aria-labelledby="summary-heading">
 <h2 id="summary-heading" style="margin:0 0 8px">Resumen en palabras sencillas</h2>
 <p>En las <strong>{observations} sesiones compartidas</strong> del periodo observado,
-<strong>{best}</strong> tuvo el mayor rendimiento acumulado de los activos seleccionados.
-Esto no significa que vaya a rendir más en el futuro.</p>
-<p>{risks}Una menor volatilidad histórica no garantiza menores pérdidas futuras.</p>
+{best_sentence}</p>
+{risks}
 </section>
 {short}
 <section aria-labelledby="chart-heading">
@@ -293,14 +373,7 @@ Esto no significa que vaya a rendir más en el futuro.</p>
 {_chart_svg(report)}
 <p class="note">Cada línea comienza en 100 en la primera sesión compartida. Una lectura de 110 significa un aumento histórico de 10% desde esa fecha, no un precio en pesos.</p>
 </section>
-<section aria-labelledby="table-heading">
-<h2 id="table-heading">Rendimiento y riesgo comparados</h2>
-<div class="table-scroll"><table>
-<thead><tr><th>Activo</th><th>Rendimiento</th><th>CAGR anual</th><th>Volatilidad anual</th><th>Caída máxima</th><th>Sharpe (rf=0)</th></tr></thead>
-<tbody>{''.join(comparison_rows)}</tbody>
-</table></div>
-<p class="note">El rendimiento y el CAGR son variaciones históricas del precio. La volatilidad mide cambios diarios anualizados y la caída máxima refleja la mayor caída desde un máximo previo. El Sharpe supone una tasa libre de riesgo de 0%.</p>
-</section>
+{table_section}
 <section aria-labelledby="method-heading">
 <h2 id="method-heading">Metodología y limitaciones</h2>
 <p class="fine-print">

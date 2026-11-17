@@ -7,31 +7,33 @@ This repository is a Python market-data prototype for Wealthtech use cases. It r
 ## Current Architecture
 
 ```text
-Browser: choose assets and inclusive date range
+Browser: choose up to 5 assets and inclusive date range
         |
         v
-Local Python HTTP server: app.py
-        |
-        v
-market_data_download.py -> yfinance -> pandas normalization
-        |                                      |
-        v                                      v
-Filtered CSV download                 JSON -> price table + close chart
+Local Python HTTP server: app.py  <--- signed Mercado Pago webhooks (/api/billing/webhook)
+        |                                    |
+        v                                    v
+market_data_download.py              billing.py -> SQLite (quotas, subscriptions)
+  -> 15-min in-memory cache
+  -> yfinance -> pandas normalization (+ quote currency)
+        |                       |                          |
+        v                       v                          v
+Filtered CSV download   JSON -> table + charts     /informe comparison report
 ```
 
-The repository also retains the standalone CSV/XLS generation script. SQLite records per-browser monthly CSV quotas and pending/authorized Mercado Pago plans. The integration supports recurring preapproval, status verification, and signed webhooks but remains inactive until private credentials and public HTTPS deployment are configured. The local prototype uses an anonymous cookie, not verified account authentication, and is not suitable for production quota enforcement. The repository does not contain a portfolio manager or trade execution system.
+The repository also retains the standalone CSV/XLS generation script. SQLite records per-browser monthly CSV quotas and pending/authorized Mercado Pago plans. The integration supports recurring preapproval checkout, and subscription status changes only through signed webhooks; it remains inactive until private credentials and public HTTPS deployment are configured. The local prototype uses an anonymous cookie, not verified account authentication, and is not suitable for production quota enforcement. The repository does not contain a portfolio manager or trade execution system.
 
 ## Data Flow
 
-### 1. ASSET_TICKERS configuration
+### 1. Asset selection
 
-`market_data_download.py` defines the available asset-to-ticker configuration in `ASSET_TICKERS`. The web interface lets a user choose which configured assets to query and select the start and end dates. The mappings include:
+`market_data_download.py` defines default asset-to-ticker mappings in `ASSET_TICKERS`. The web interface lets a user choose up to five assets, from these defaults or from Yahoo Finance search results, and select the start and end dates. The default mappings include:
 
 - `Solera`: `SLH`, with `SLERA` as a fallback ticker
 - `S&P 500`: `^GSPC`
 - `GLD`: `GLD`
 
-The interface supports selecting configured assets, but it does not accept arbitrary ticker symbols from the user.
+Symbols outside `ASSET_TICKERS` must match a conservative pattern (`market_catalog.SYMBOL_PATTERN`); free text and multi-symbol strings are rejected.
 
 ### 2. Python orchestration
 
@@ -39,7 +41,7 @@ The interface supports selecting configured assets, but it does not accept arbit
 
 ### 3. yfinance retrieval
 
-`fetch_ticker_data()` calls `yfinance.download()` with the selected inclusive date range (converting the end date to yfinance's exclusive bound), unadjusted prices, and actions disabled. For an asset with ticker alternatives, it tries each ticker until usable data is returned.
+`fetch_ticker_data()` calls `yfinance.download()` with the selected inclusive date range (converting the end date to yfinance's exclusive bound), unadjusted prices, and actions disabled. For an asset with ticker alternatives, it tries each ticker until usable data is returned. Results are cached in memory for 15 minutes per asset and date range (up to 128 entries), so the table, export, report and benchmark lookups do not re-download the same history. The quote currency of each ticker is read once from Yahoo Finance and added as a `currency` column.
 
 Empty responses and exceptions are handled by continuing to the next alternative. If no data is available for an asset, the workflow reports that condition. If no assets produce data, the workflow raises an error rather than exporting an empty result.
 
@@ -52,7 +54,7 @@ The shared downloader:
 - Resets the index
 - Renames the date field to `date`
 - Converts dates to ISO-formatted strings
-- Adds `asset` and `ticker` metadata
+- Adds `asset`, `ticker` and `currency` metadata
 - Combines successful asset DataFrames with `pd.concat`
 - Sorts the combined data by `asset` and `date`
 - Normalizes price fields to lowercase, underscore-separated names
@@ -72,7 +74,7 @@ The JSON endpoint supplies the same normalized result to the browser. The interf
 
 ### 8. Subscription and quota
 
-`billing.py` stores monthly CSV-export counts and subscription states in SQLite. The free tier includes five exports per UTC calendar month; paid tiers use the plan limits configured in that module. Export requests are counted atomically only after the market data has been retrieved. Paid access is based on a Mercado Pago preapproval verified by querying Mercado Pago; signed webhook notifications trigger a fresh provider-side status check. Access tokens and webhook secrets are read from server environment variables and must not be stored in source control.
+`billing.py` stores monthly CSV-export counts and subscription states in SQLite. The free tier includes five exports per UTC calendar month; paid tiers use the plan limits configured in that module. Export requests are counted atomically only after the market data has been retrieved. Subscription status changes only when Mercado Pago sends a signed webhook. The handler verifies the `x-signature` HMAC, ignores topics other than subscription changes (and preapprovals this deployment did not create) with a 200 so they are not retried, and then reads the preapproval status back from Mercado Pago, because the signature does not cover the status. That read uses the merchant's own access token and has no cost. The checkout return URL never changes a plan; it only reports the status already recorded. A checkout that no webhook has confirmed within 1 hour is marked `expired`, so the visitor can start another. Access tokens and webhook secrets are read from server environment variables and must not be stored in source control.
 
 The visitor cookie is an MVP-only identifier. A production paid service needs authenticated identities, secure deployment, subscription cancellation/management, and validated sandbox and live payment flows before enabling checkout.
 
@@ -86,17 +88,21 @@ Intermedio and Avanzado receive historical overlapping-window return distributio
 
 The OHLC chart shows the latest 90 price candles. A heuristic examines the latest 80 observations for local extrema and may annotate converging triangles or flat rectangles with fitted boundaries. These annotations are exploratory, unvalidated, and not trade signals. No automated buy/sell recommendations are generated.
 
-## Technology Roles
 ### 11. Consolidated historical risk metrics
 
-The evaluation dashboard returns a metric row for every selected asset: cumulative return, calendar-day CAGR, annualized volatility, Sharpe, Sortino, maximum drawdown and longest underwater stretch, Beta/annualized alpha against S&P 500, historical one-day 95% VaR/CVaR, positive-day percentage, and best/worst daily return. Returns use adjusted close when available. Annualization uses 252 sessions; risk-free return is assumed to be zero. Beta/alpha require at least 30 common daily returns; otherwise they are `null` and shown as unavailable. When S&P 500 is not selected, the API fetches it for internal benchmark comparison only; it is not added to the requested export or data table.
+The evaluation dashboard returns a metric row for every selected asset: cumulative return, calendar-day CAGR, annualized volatility, Sharpe, Sortino, maximum drawdown and longest underwater stretch, Beta/annualized alpha against S&P 500, historical one-day 95% VaR/CVaR, positive-day percentage, and best/worst daily return. Returns use adjusted close when available. Annualization uses 252 sessions; risk-free return is assumed to be zero. Beta/alpha require at least 30 common daily returns; otherwise they are `null` and shown as unavailable. When S&P 500 is not selected, the API fetches it for internal benchmark comparison only; it is not added to the requested export or data table. Beta and alpha are omitted, with a `beta_omitted_reason`, for assets quoted in a different currency than the benchmark (for example MXN vs USD).
+
+### 12. Comparison report
+
+`/informe` compares 2–3 assets on their shared trading dates, normalized to a base of 100. It is available to every plan with the same gates as the dashboard: free sees the chart; Basic adds cumulative return and CAGR; Intermediate/Advanced add volatility, maximum drawdown and Sharpe. Each asset shows its quote currency, and a warning appears when currencies differ, because no FX conversion is applied.
 
 These are historical descriptive statistics. Sharpe/Sortino are sensitive to sample and assumptions; VaR does not describe the worst possible loss; drawdown and historical performance do not predict future outcomes. No inflation, taxes, fees, or portfolio weights are modeled.
 
 ## Technology Roles
 
-- **Python:** Runs the end-to-end retrieval, transformation, and export workflow.
-- **pandas:** Represents, cleans, combines, sorts, and writes tabular data.
+- **Python (standard library `http.server`, `sqlite3`):** Runs the web server, quota/subscription storage, and the end-to-end retrieval, transformation, and export workflow.
+- **pandas / numpy:** Represent, clean, combine, sort, and write tabular data; compute metrics.
+- **Mercado Pago (signed webhooks):** Drive subscription status; no paid market-data API is used.
 - **yfinance:** Retrieves historical market data from Yahoo Finance through the library interface.
 - **xlwt:** Creates the XLS output file.
 - **openpyxl:** Listed in `market_data_exports/requirements.txt`, but not directly imported by the current `market_data_download.py` script. It is not part of the currently executed export path documented above.

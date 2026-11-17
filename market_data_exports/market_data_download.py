@@ -1,4 +1,9 @@
+from __future__ import annotations
+
+from functools import lru_cache
 from pathlib import Path
+import threading
+import time
 
 import pandas as pd
 import xlwt
@@ -16,12 +21,56 @@ OUTPUT_DIR = Path(__file__).resolve().parent
 CSV_PATH = OUTPUT_DIR / "market_data_clean.csv"
 XLS_PATH = OUTPUT_DIR / "market_data_clean.xls"
 
+# In-memory cache so repeated queries (table, export, report, benchmark) do not
+# re-download the same history from Yahoo Finance. Free, per-process only.
+CACHE_SECONDS = 15 * 60
+CACHE_MAX_ENTRIES = 128
+_cache: dict[tuple, tuple[float, pd.DataFrame | None]] = {}
+_cache_lock = threading.Lock()
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
+    ticker_currency.cache_clear()
+
+
+@lru_cache(maxsize=256)
+def ticker_currency(ticker: str) -> str | None:
+    """Quote currency reported by Yahoo Finance (e.g. USD, MXN); None if unknown."""
+    try:
+        currency = yf.Ticker(ticker).fast_info["currency"]
+    except Exception:
+        return None
+    return str(currency).upper() if currency else None
+
 
 def fetch_ticker_data(
     asset_name: str,
     tickers: list[str],
     start_date: str = "2000-01-01",
     end_date: str | None = None,
+):
+    key = (asset_name, tuple(tickers), start_date, end_date)
+    now = time.monotonic()
+    with _cache_lock:
+        cached = _cache.get(key)
+        if cached and now - cached[0] < CACHE_SECONDS:
+            return None if cached[1] is None else cached[1].copy()
+    result = _fetch_ticker_data_uncached(asset_name, tickers, start_date, end_date)
+    with _cache_lock:
+        if len(_cache) >= CACHE_MAX_ENTRIES:
+            oldest = min(_cache, key=lambda item: _cache[item][0])
+            _cache.pop(oldest, None)
+        _cache[key] = (now, None if result is None else result.copy())
+    return result
+
+
+def _fetch_ticker_data_uncached(
+    asset_name: str,
+    tickers: list[str],
+    start_date: str,
+    end_date: str | None,
 ):
     for ticker in tickers:
         try:
@@ -68,9 +117,9 @@ def fetch_ticker_data(
         ]
         df["asset"] = asset_name
         df["ticker"] = ticker
-        return df[["date", "asset", "ticker", *[
-            column for column in df.columns if column not in {"date", "asset", "ticker"}
-        ]]]
+        df["currency"] = ticker_currency(ticker)
+        leading = ["date", "asset", "ticker", "currency"]
+        return df[[*leading, *[column for column in df.columns if column not in leading]]]
 
     return None
 

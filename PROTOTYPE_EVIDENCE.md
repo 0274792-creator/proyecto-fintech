@@ -2,13 +2,13 @@
 
 ## A. Input / Configuration
 
-The web MVP lets users select configured assets and a start/end date. Ticker mappings remain in `ASSET_TICKERS` in `market_data_exports/market_data_download.py`:
+The web MVP lets users select up to five assets and a start/end date. Default ticker mappings are in `ASSET_TICKERS` in `market_data_exports/market_data_download.py`:
 
 - `Solera`: `SLH`, then `SLERA` if the first ticker does not return usable data
 - `S&P 500`: `^GSPC`
 - `GLD`: `GLD`
 
-The UI does not accept arbitrary ticker symbols.
+Other symbols can be added through the Yahoo Finance search; they must match a conservative symbol pattern.
 
 ## B. Process
 
@@ -58,11 +58,12 @@ This excerpt documents an existing batch export artifact, whose previous output 
 - OHLC candlestick chart, limited to 90 recent daily observations in the browser view
 - Heuristic triangle and rectangle annotations for Intermediate/Advanced plan status
 - Historical overlapping-window scenarios (21, 63, 252 sessions when data allows) for Intermediate/Advanced
-- Mercado Pago recurring-preapproval creation, provider-side status verification, and signed-webhook handling code
+- Mercado Pago recurring-preapproval checkout; subscription status updated only by signed webhooks; unconfirmed checkouts expire after 1 hour
+- Printable 2–3 asset comparison report, gated by plan, with quote-currency labels and a mixed-currency warning
+- 15-minute in-memory cache of downloaded market history
 
 ## F. Not Yet Implemented
 
-- Arbitrary ticker entry
 - Portfolio management
 - Trade execution
 - Verified accounts and production quota enforcement
@@ -73,4 +74,4 @@ This excerpt documents an existing batch export artifact, whose previous output 
 
 ## G. Prototype Limitations
 
-The MVP depends on Yahoo Finance availability. It uses an anonymous browser cookie, which can be reset and must not be treated as production identity or anti-abuse protection. Mercado Pago checkout cannot start without an access token, webhook secret, and public HTTPS deployment. Proposed prices, monthly quotas and plan feature tiers have not been commercially validated. Pattern detection is heuristic and scenarios use overlapping historical windows; both may mislead if interpreted as future signals. Neither is a forecast or investment recommendation. The product still does not provide verified accounts, subscription cancellation management, custody, portfolio management, or trade execution.
+The MVP depends on Yahoo Finance availability, and Yahoo Finance data is not licensed for commercial redistribution. Only CSV exports are metered; the on-screen table is not. It uses an anonymous browser cookie, which can be reset and must not be treated as production identity or anti-abuse protection. Mercado Pago checkout cannot start without an access token, webhook secret, and public HTTPS deployment. Proposed prices, monthly quotas and plan feature tiers have not been commercially validated. Pattern detection is heuristic and scenarios use overlapping historical windows; both may mislead if interpreted as future signals. Neither is a forecast or investment recommendation. The product still does not provide verified accounts, subscription cancellation management, custody, portfolio management, or trade execution.

@@ -98,5 +98,85 @@ class WebhookSignatureTests(unittest.TestCase):
         self.assertFalse(verify_webhook_signature({}, "data.id=subscription-456", "secret"))
 
 
+def _insert_subscription(database, status, updated_at, provider_id="sub-1", user_id="visitor-test"):
+    from billing import _connect, initialize_database
+
+    initialize_database(database)
+    with _connect(database) as connection:
+        connection.execute(
+            "INSERT INTO subscriptions "
+            "(user_id, provider_id, plan_id, status, payer_email, updated_at) "
+            "VALUES (?, ?, 'basic', ?, 'test@example.com', ?)",
+            (user_id, provider_id, status, updated_at),
+        )
+
+
+class PendingCheckoutTests(unittest.TestCase):
+    def test_abandoned_pending_checkout_expires_after_ttl(self) -> None:
+        from billing import expire_stale_pending, PENDING_CHECKOUT_TTL
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "test.sqlite3"
+            old = (datetime.now(timezone.utc) - PENDING_CHECKOUT_TTL * 2).isoformat()
+            _insert_subscription(database, "pending", old)
+            self.assertEqual(expire_stale_pending("visitor-test", database), 1)
+            self.assertEqual(account_status("visitor-test", database)["plan_id"], "free")
+
+    def test_recent_pending_checkout_is_kept(self) -> None:
+        from billing import expire_stale_pending
+        from datetime import datetime, timezone
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "test.sqlite3"
+            _insert_subscription(database, "pending", datetime.now(timezone.utc).isoformat())
+            self.assertEqual(expire_stale_pending("visitor-test", database), 0)
+
+
+class WebhookFlowTests(unittest.TestCase):
+    def test_return_url_only_reads_local_status(self) -> None:
+        from billing import local_subscription_status
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "test.sqlite3"
+            _insert_subscription(database, "pending", "2026-01-01T00:00:00+00:00", provider_id="ABC123")
+            with patch("billing._mp_request") as provider:
+                self.assertEqual(local_subscription_status("abc123", "visitor-test", database), "pending")
+                self.assertEqual(local_subscription_status("abc123", "someone-else", database), "unverified")
+                provider.assert_not_called()
+
+    def test_non_subscription_topics_are_acknowledged_without_provider_call(self) -> None:
+        from billing import handle_webhook
+
+        with patch("billing._mp_request") as provider:
+            self.assertEqual(handle_webhook("type=payment&data.id=999"), "ignored")
+            self.assertEqual(handle_webhook("data.id=999", b'{"type": "subscription_authorized_payment"}'), "ignored")
+            provider.assert_not_called()
+
+    def test_unknown_preapproval_is_acknowledged(self) -> None:
+        from billing import handle_webhook
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch("billing.DB_PATH", Path(directory) / "test.sqlite3"), \
+                patch.dict("os.environ", {"MP_ACCESS_TOKEN": "test-token"}), \
+                patch("billing._mp_request") as provider:
+            self.assertEqual(handle_webhook("type=subscription_preapproval&data.id=nope"), "ignored")
+            provider.assert_not_called()
+
+    def test_subscription_webhook_activates_plan(self) -> None:
+        from billing import handle_webhook
+
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "test.sqlite3"
+            _insert_subscription(database, "pending", "2026-01-01T00:00:00+00:00", provider_id="ABC123")
+            remote = {"status": "authorized", "external_reference": "marketlens:visitor-test:basic"}
+            with patch("billing.DB_PATH", database), \
+                    patch.dict("os.environ", {"MP_ACCESS_TOKEN": "test-token"}), \
+                    patch("billing._mp_request", return_value=remote) as provider:
+                self.assertEqual(handle_webhook("type=subscription_preapproval&data.id=abc123"), "authorized")
+                self.assertEqual(provider.call_args.args[1], "/preapproval/ABC123")
+            self.assertEqual(account_status("visitor-test", database)["plan_id"], "basic")
+
+
 if __name__ == "__main__":
     unittest.main()

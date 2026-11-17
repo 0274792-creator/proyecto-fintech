@@ -91,6 +91,14 @@ class ComprehensiveRiskMetricTests(unittest.TestCase):
         self.assertIsNotNone(asset["historical_var_95_1d_pct"])
         self.assertEqual(asset["benchmark_asset"], "S&P 500")
 
+        # Same data, but the asset is quoted in MXN and the benchmark in USD.
+        data["currency"] = np.where(data["asset"] == "S&P 500", "USD", "MXN")
+        mixed = {item["asset"]: item for item in comprehensive_risk_metrics(data)}["GLD"]
+        self.assertIsNone(mixed["beta_vs_benchmark"])
+        self.assertIsNone(mixed["alpha_annualized_rf0_pct"])
+        self.assertIn("MXN vs USD", mixed["beta_omitted_reason"])
+        self.assertIsNotNone(mixed["annualized_volatility_pct"])
+
     def test_beta_and_alpha_are_not_reported_with_insufficient_benchmark_history(self) -> None:
         data = pd.DataFrame(
             {

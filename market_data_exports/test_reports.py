@@ -93,6 +93,38 @@ class ReportTests(unittest.TestCase):
             self.assertAlmostEqual(left["median_return_pct"], right["median_return_pct"])
 
 
+class ReportGatingTests(unittest.TestCase):
+    def _report(self):
+        return build_comparison_report(fixture_data(), ["GLD", "S&P 500"], "2025-01-01", "2025-04-30")
+
+    def test_basic_plan_sees_returns_but_not_risk(self):
+        html = render_report_html(self._report(), {"returns": True, "risk": False})
+        self.assertIn("CAGR anual", html)
+        self.assertNotIn("Volatilidad anual", html)
+        self.assertNotIn("Sharpe (rf=0)", html)
+        self.assertIn("plan Intermedio o superior", html)
+
+    def test_free_plan_sees_chart_only(self):
+        html = render_report_html(self._report(), {"returns": False, "risk": False})
+        self.assertIn("<svg", html)
+        self.assertNotIn("<table>", html)
+        self.assertNotIn("mayor rendimiento acumulado", html)
+
+    def test_mixed_currencies_are_flagged(self):
+        data = fixture_data()
+        data["currency"] = data["asset"].map({"GLD": "MXN", "S&P 500": "USD"})
+        report = build_comparison_report(data, ["GLD", "S&P 500"], "2025-01-01", "2025-04-30")
+        self.assertTrue(report["mixed_currencies"])
+        self.assertIn("Monedas distintas", render_report_html(report))
+
+    def test_same_currency_is_not_flagged(self):
+        data = fixture_data()
+        data["currency"] = "USD"
+        report = build_comparison_report(data, ["GLD", "S&P 500"], "2025-01-01", "2025-04-30")
+        self.assertFalse(report["mixed_currencies"])
+        self.assertNotIn("Monedas distintas", render_report_html(report))
+
+
 class ReportHTTPTests(unittest.TestCase):
     def test_report_route_returns_printable_html_with_mocked_data(self):
         from http.server import ThreadingHTTPServer
@@ -103,14 +135,27 @@ class ReportHTTPTests(unittest.TestCase):
         worker = threading.Thread(target=srv.serve_forever, daemon=True)
         worker.start()
         try:
-            with patch("app.download_market_data", return_value=fixture_data()):
-                url = f"http://127.0.0.1:{srv.server_port}/informe?assets=GLD,S%26P%20500&start=2025-01-01&end=2025-04-30"
+            paid = {"metrics_enabled": True, "analytics_enabled": True}
+            free = {"metrics_enabled": False, "analytics_enabled": False}
+            url = f"http://127.0.0.1:{srv.server_port}/informe?assets=GLD,S%26P%20500&start=2025-01-01&end=2025-04-30"
+            with patch("app.download_market_data", return_value=fixture_data()), \
+                    patch("app.account_status", return_value=paid):
                 with urlopen(url, timeout=5) as response:
                     html = response.read().decode("utf-8")
                     self.assertEqual(response.status, 200)
                     self.assertIn("Rendimiento y riesgo comparados", html)
+                    self.assertIn("Sharpe (rf=0)", html)
                     self.assertIn("window.print()", html)
                     self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+            with patch("app.download_market_data", return_value=fixture_data()), \
+                    patch("app.account_status", return_value=free), \
+                    patch("app.DEMO_MODE", False):
+                with urlopen(url, timeout=5) as response:
+                    html = response.read().decode("utf-8")
+                    self.assertEqual(response.status, 200)
+                    self.assertNotIn("Sharpe (rf=0)", html)
+                    self.assertNotIn("CAGR anual", html)
+                    self.assertIn("plan Básico o superior", html)
         finally:
             srv.shutdown()
             srv.server_close()

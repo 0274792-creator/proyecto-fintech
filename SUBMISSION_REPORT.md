@@ -24,7 +24,7 @@ The project fits Wealthtech because it supports investment research and decision
 
 ## 6. Current Prototype
 
-The web app is served by `market_data_exports/app.py` and uses `market_data_exports/market_data_download.py`, which defines configured assets and ticker alternatives. yfinance retrieves data and pandas normalizes it. The web interface provides real-data tables, a closing-price chart, and filtered CSV downloads. The standalone script also retains CSV/XLS batch export.
+The web app is served by `market_data_exports/app.py` and uses `market_data_exports/market_data_download.py`, which defines default assets and ticker alternatives; users can also add symbols found through Yahoo Finance search (up to five per query). yfinance retrieves data (cached for 15 minutes) and pandas normalizes it, including each instrument's quote currency. The web interface provides real-data tables, closing-price and OHLC charts, filtered CSV downloads, and a plan-gated 2–3 asset comparison report. The standalone script also retains CSV/XLS batch export.
 
 ## 7. Technical Architecture
 
@@ -33,14 +33,14 @@ The architecture is:
 ```text
 Browser -> local Python server -> yfinance -> pandas -> table/chart or CSV download
 						 -> SQLite monthly quota and subscription status
-						 -> Mercado Pago recurring preapproval/webhook (configuration pending)
+						 -> Mercado Pago signed webhooks update subscription status (configuration pending)
 ```
 
-Python orchestrates the workflow. yfinance retrieves historical data. pandas handles DataFrame processing, date and column normalization, combination, sorting, and CSV output. xlwt writes the XLS workbook. openpyxl is listed as a dependency but is not directly imported by the current script, so it is not part of the executed pipeline.
+Python orchestrates the workflow. yfinance retrieves historical data. pandas and numpy handle DataFrame processing and metrics, date and column normalization, combination, sorting, and CSV output. xlwt writes the XLS workbook. openpyxl is listed as a dependency but is not directly imported by the current script, so it is not part of the executed pipeline.
 
 ## 8. Data Pipeline
 
-For each configured asset, the script attempts data retrieval. It handles exceptions and empty responses, resets the returned index, standardizes the date field, and adds asset metadata. Successful frames are concatenated, sorted by asset and date, normalized to lowercase underscore-separated column names, and exported. The final output removes the ticker column.
+For each selected asset, the script attempts data retrieval. It handles exceptions and empty responses, resets the returned index, standardizes the date field, and adds asset, ticker and currency metadata. Successful frames are concatenated, sorted by asset and date, normalized to lowercase underscore-separated column names, and exported. The ticker column is kept so each row identifies its instrument.
 
 ## 9. Prototype Evidence
 
@@ -94,11 +94,11 @@ If traffic costs more or conversion rates are worse, paying customers fall and C
 
 ## 15. Current Limitations
 
-The MVP depends on external market data and currently identifies visitors with an anonymous browser cookie rather than verified accounts. Payment checkout is disabled until securely configured and tested in a public deployment. It does not include full risk analytics, portfolio management, trading, acquisition tracking, or actual AUM.
+The MVP depends on external market data and currently identifies visitors with an anonymous browser cookie rather than verified accounts. Payment checkout is disabled until securely configured and tested in a public deployment. Yahoo Finance data is not licensed for commercial redistribution. It does not include portfolio management, trading, acquisition tracking, or actual AUM.
 
 ## 16. Future Development
 
-Reasonable future direction includes an interactive ticker-selection experience, richer analysis views, and improved reporting around the exported data. These are planned directions only and are not current repository functionality.
+Reasonable future direction includes verified accounts, a licensed market-data source, FX-converted comparisons, and richer reporting. These are planned directions only and are not current repository functionality.
 
 ## 17. Conclusion
 

@@ -6,13 +6,13 @@
 - Why this fits: The prototype supports investor decision-making through prepared market data, but it does not manage customer funds, invest on behalf of customers, or custody client assets.
 
 ## Core user flow
-1. Assets and tickers are configured in the Python script through `ASSET_TICKERS`.
-2. The app fetches historical market data from a third-party source.
-3. Data is normalized and cleaned into a consistent structure.
-4. The cleaned data is exported to CSV or Excel.
+1. Default assets and ticker fallbacks are configured in `ASSET_TICKERS`; users can also search Yahoo Finance and add other symbols.
+2. The app fetches historical market data from a free third-party source (Yahoo Finance via yfinance), cached in memory for 15 minutes.
+3. Data is normalized and cleaned into a consistent structure, including each instrument's quote currency.
+4. The cleaned data is exported to CSV (web) or CSV/XLS (standalone script).
 5. The exported data can support the user's later review of trends, historical performance, and asset comparisons.
 
-The web MVP lets users select among configured assets and choose dates. It includes a real-data table, OHLC candlesticks, CSV export, monthly quotas, and tiered historical analytics. It does not accept arbitrary ticker symbols.
+The web MVP lets users select up to five assets, either configured defaults or symbols found through search, and choose dates. Symbols are validated against a conservative pattern; free text and multi-symbol strings are rejected. It includes a real-data table, OHLC candlesticks, CSV export, monthly quotas, tiered historical analytics, and a printable comparison report for 2–3 assets. When compared assets are quoted in different currencies, the report warns that no FX conversion is applied, and beta/alpha are omitted for assets quoted in a different currency than the S&P 500 benchmark.
 
 ## MVP subscription proposal (not commercially validated)
 - Free: 5 CSV downloads/month; historical data and candlesticks
@@ -20,6 +20,8 @@ The web MVP lets users select among configured assets and choose dates. It inclu
 - Intermediate: MXN 499/month, 100 CSV downloads; heuristic triangle/rectangle annotations and empirical historical scenarios
 - Advanced: MXN 999/month, unlimited CSV downloads; same analytics as Intermediate
 - Mercado Pago checkout remains disabled until secure configuration and deployment are completed.
+- Subscription status changes only through signed Mercado Pago webhooks. The checkout return URL never activates a plan; it only shows the status a webhook already recorded. A checkout not confirmed within 1 hour expires so the visitor can start a new one.
+- The comparison report is available to every plan, with the same gates: free sees the base-100 chart; Basic adds cumulative return and CAGR; Intermediate/Advanced add volatility, maximum drawdown and Sharpe.
 - Pattern annotations and historical scenarios are descriptive only, not forecasts or personalized investment recommendations.
 - A server-controlled `MARKETLENS_DEMO=true` preview lets reviewers simulate each plan's feature visibility locally; it does not change subscription state, quotas, checkout, or payment status.
 - Proposed feature gates: free = historical data/candles; Basic = cumulative/annualized returns; Intermediate = patterns, historical scenarios, and full risk metrics; Advanced inherits Intermediate features and has unlimited exports.
@@ -39,11 +41,18 @@ The web MVP lets users select among configured assets and choose dates. It inclu
 - Assets per user = N/A
 
 ## Technology stack actually used in this repository
-- Python 3.12
-- pandas
-- yfinance
-- xlwt
-- openpyxl
+- Python 3.12 (code also runs on 3.9+)
+- pandas, numpy
+- yfinance (free Yahoo Finance data; no paid market-data API)
+- xlwt (standalone XLS export); openpyxl is listed but not imported
+- Python standard library: `http.server` (local web server), `sqlite3` (quotas and subscriptions)
+- Mercado Pago subscriptions, driven by signed webhooks (no cost beyond Mercado Pago's commission on successful payments)
+- Versions are pinned in `market_data_exports/requirements.txt`
+
+## Known limitations
+- Yahoo Finance data is not licensed for commercial redistribution; selling exports requires a licensed data source.
+- Visitors are identified by an anonymous browser cookie, not verified accounts; quotas can be reset by clearing cookies, and a paid plan is tied to one browser.
+- Only CSV exports count toward the quota; the on-screen data table is not metered.
 
 ## Out-of-scope functionality
 - Custody of client funds

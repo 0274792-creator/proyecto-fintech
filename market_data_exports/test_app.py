@@ -7,7 +7,7 @@ from unittest.mock import patch
 import pandas as pd
 
 from app import parse_query
-from market_data_download import download_market_data
+from market_data_download import clear_cache, download_market_data
 
 
 class QueryValidationTests(unittest.TestCase):
@@ -30,8 +30,25 @@ class QueryValidationTests(unittest.TestCase):
 
 
 class DataNormalizationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        clear_cache()
+
+    @patch("market_data_download.ticker_currency", return_value="USD")
     @patch("market_data_download.yf.download")
-    def test_flattens_yfinance_multiindex_and_keeps_asset_metadata(self, download) -> None:
+    def test_repeated_queries_are_served_from_cache(self, download, _currency) -> None:
+        download.return_value = pd.DataFrame(
+            {"Open": [1.0], "High": [1.0], "Low": [1.0], "Close": [1.0], "Volume": [1]},
+            index=pd.to_datetime(["2025-01-02"]),
+        )
+        download_market_data(["GLD"], "2025-01-01", "2025-02-01")
+        download_market_data(["GLD"], "2025-01-01", "2025-02-01")
+        self.assertEqual(download.call_count, 1)
+        download_market_data(["GLD"], "2025-01-01", "2025-03-01")
+        self.assertEqual(download.call_count, 2)
+
+    @patch("market_data_download.ticker_currency", return_value="USD")
+    @patch("market_data_download.yf.download")
+    def test_flattens_yfinance_multiindex_and_keeps_asset_metadata(self, download, _currency) -> None:
         dates = pd.to_datetime(["2025-01-02", "2025-01-03"])
         columns = pd.MultiIndex.from_tuples(
             [(name, "GLD") for name in ("Open", "High", "Low", "Close", "Volume")]
@@ -48,6 +65,7 @@ class DataNormalizationTests(unittest.TestCase):
         self.assertEqual(result["asset"].tolist(), ["GLD", "GLD"])
         self.assertEqual(result["ticker"].tolist(), ["GLD", "GLD"])
         self.assertEqual(result["close"].tolist(), [10.5, 11.5])
+        self.assertEqual(result["currency"].tolist(), ["USD", "USD"])
         self.assertIn("start", download.call_args.kwargs)
         self.assertEqual(download.call_args.kwargs["end"], "2025-02-01")
 
