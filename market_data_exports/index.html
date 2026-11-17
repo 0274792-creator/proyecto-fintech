@@ -21,6 +21,7 @@
       --radius: 18px;
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--bg); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
     button, input { font: inherit; }
     button { cursor: pointer; }
@@ -448,6 +449,49 @@
       opacity: .05; mix-blend-mode: overlay;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
     }
+    /* ---- Accounts and plan dialogs (dark glass, same palette) ---- */
+    .top-plan[hidden] { display: none; }
+    .account-button { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .account-button .account-dot { width: 7px; height: 7px; border-radius: 50%; background: #9fe8c4; box-shadow: 0 0 8px #9fe8c4aa; flex: none; }
+    .lux-dialog { width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 0; border: 1px solid rgba(169,196,255,.18); border-radius: 20px; color: var(--ink);
+      background: linear-gradient(160deg, rgba(24,28,42,.94) 0%, rgba(10,12,19,.97) 55%, rgba(6,7,12,.98) 100%);
+      box-shadow: 0 34px 90px -24px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.09), inset 0 0 0 1px rgba(255,255,255,.025); }
+    .lux-dialog::backdrop { background: rgba(3,4,8,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+    /* The dialog itself only fades: a transform on it would re-anchor the liquid cursor
+       (which moves inside open dialogs) to the dialog instead of the screen. The rise
+       is applied to the inner content instead. */
+    .lux-dialog[open] { animation: lux-dialog-fade .24s ease-out; }
+    .lux-dialog[open] .lux-dialog-inner { animation: lux-dialog-rise .24s cubic-bezier(.2,.8,.2,1); }
+    @keyframes lux-dialog-fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes lux-dialog-rise { from { transform: translateY(8px) scale(.985); } to { transform: none; } }
+    .lux-dialog [hidden] { display: none !important; }
+    .lux-dialog-inner { position: relative; display: grid; gap: 14px; padding: 28px; }
+    .lux-dialog h2 { margin: 0; font-size: 25px; letter-spacing: -.7px; }
+    .lux-dialog .eyebrow { margin: 0; }
+    .dialog-copy { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .dialog-close { position: absolute; top: 14px; right: 14px; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: transparent; font-size: 18px; line-height: 1; }
+    .dialog-close:hover { color: #fff; border-color: #6b7183; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.035); }
+    .auth-tabs button { min-height: 36px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font-weight: 650; font-size: 13px; }
+    .auth-tabs button[aria-selected="true"] { color: #fff; background: rgba(255,255,255,.1); box-shadow: inset 0 1px 0 rgba(255,255,255,.12); }
+    .auth-field { display: grid; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    .auth-field input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 11px; color: #fff; background: rgba(4,5,9,.72); font-size: 14px; }
+    .auth-field input:focus { border-color: transparent; outline: 2px solid rgba(169,196,255,.6); outline-offset: 1px; }
+    .password-wrap { position: relative; display: block; }
+    .password-wrap input { padding-right: 84px; }
+    .reveal { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); background: rgba(255,255,255,.04); font-size: 11px; font-weight: 650; }
+    .auth-hint { margin: -4px 0 0; color: var(--quiet); font-size: 11px; line-height: 1.5; }
+    .auth-submit { width: 100%; min-height: 46px; }
+    .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+    .account-summary { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.03); }
+    .account-summary strong { font-size: 15px; }
+    .account-summary span { color: var(--muted); font-size: 12px; }
+    .plan-dialog-price { font-size: 34px; font-weight: 750; letter-spacing: -1px; }
+    .plan-dialog-price small { color: var(--muted); font-size: 13px; font-weight: 500; letter-spacing: 0; }
+    .sim-note { margin: 0; padding: 11px 13px; border: 1px solid rgba(169,196,255,.22); border-radius: 11px; color: #cfdcf7; background: rgba(120,150,230,.08); font-size: 12px; line-height: 1.5; }
+    .plan-card.is-current { border-color: rgba(169,196,255,.55); box-shadow: 0 0 0 1px rgba(169,196,255,.22), 0 12px 32px -14px rgba(120,150,230,.4); }
+    .plan-card.is-current .plan-name::after { content: ' · TU PLAN'; color: #cfdcf7; }
+    @media (max-width: 640px) { .account-button { max-width: 120px; } .lux-dialog-inner { padding: 22px 18px; } }
     /* Glass cursor set. Native CSS cursors (drawn by the OS): no JavaScript, no lag.
        Every state shares one glass language and a centre hotspot:
        default bubble · pearl inside = clickable · squished bubble = pressing ·
@@ -532,6 +576,7 @@
       <div class="topbar-right">
         <span class="source-label"><i class="source-dot"></i><span id="source-name">Yahoo Finance · datos históricos</span></span>
         <div class="top-plan" id="top-demo-plan" hidden><label class="top-plan-label" for="demo-plan-select">Vista previa de plan</label><select id="demo-plan-select" aria-label="Cambiar vista previa del plan"><option value="free">Gratis</option><option value="basic">Básico</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></div>
+        <button class="button secondary account-button" type="button" id="account-button" aria-haspopup="dialog">Iniciar sesión</button>
         <a class="button" href="#planes" data-page="plans" id="top-plans-button">Ver planes</a>
       </div>
     </header>
@@ -920,7 +965,7 @@
         <label><span class="field-label">Correo para Mercado Pago</span><input class="date-input" id="payer-email" type="email" autocomplete="email" placeholder="tu@correo.com"></label>
       </div>
       <div class="plans" id="plan-list">
-        <article class="plan-card" data-plan-card="free"><div class="plan-name">Gratis</div><div class="plan-price">$0 <small>MXN / mes</small></div><p class="plan-limit">5 exportaciones CSV/mes · datos históricos y velas OHLC</p><button class="button secondary" type="button" disabled>Plan de inicio</button></article>
+        <article class="plan-card" data-plan-card="free"><div class="plan-name">Gratis</div><div class="plan-price">$0 <small>MXN / mes</small></div><p class="plan-limit">5 exportaciones CSV/mes · datos históricos y velas OHLC</p><button class="button secondary" type="button" data-plan="free" disabled>Plan de inicio</button></article>
         <article class="plan-card featured" data-plan-card="basic"><div class="plan-name">Básico</div><div class="plan-price">$249 <small>MXN / mes</small></div><p class="plan-limit">20 exportaciones CSV/mes · rendimiento acumulado y anualizado</p><button class="button" type="button" data-plan="basic" disabled>Configurar Mercado Pago</button></article>
         <article class="plan-card" data-plan-card="intermediate"><div class="plan-name">Intermedio</div><div class="plan-price">$499 <small>MXN / mes</small></div><p class="plan-limit">100 exportaciones CSV/mes · patrones, escenarios históricos y panel de riesgo completo</p><button class="button" type="button" data-plan="intermediate" disabled>Configurar Mercado Pago</button></article>
         <article class="plan-card" data-plan-card="advanced"><div class="plan-name">Avanzado</div><div class="plan-price">$999 <small>MXN / mes</small></div><p class="plan-limit">Todas las herramientas analíticas · exportaciones CSV ilimitadas</p><button class="button" type="button" data-plan="advanced" disabled>Configurar Mercado Pago</button></article>
@@ -929,6 +974,45 @@
       <p class="status" id="billing-status" role="status" aria-live="polite"></p>
     </section>
     </section>
+    <dialog class="lux-dialog" id="auth-dialog" aria-labelledby="auth-title">
+      <form class="lux-dialog-inner" id="auth-form" novalidate>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Cerrar">×</button>
+        <div class="eyebrow">MI CUENTA</div>
+        <h2 id="auth-title">Iniciar sesión</h2>
+        <p class="dialog-copy" id="auth-copy">Tu plan y tus descargas te acompañan en cualquier navegador.</p>
+        <div class="auth-tabs" role="tablist" aria-label="Tipo de acceso">
+          <button type="button" role="tab" id="tab-login" aria-selected="true" aria-controls="auth-form" data-auth-tab="login">Iniciar sesión</button>
+          <button type="button" role="tab" id="tab-signup" aria-selected="false" aria-controls="auth-form" data-auth-tab="signup">Crear cuenta</button>
+        </div>
+        <label class="auth-field"><span>Usuario</span><input id="auth-username" name="username" autocomplete="username" required minlength="3" maxlength="32" spellcheck="false" autocapitalize="none"></label>
+        <label class="auth-field"><span>Contraseña</span><span class="password-wrap"><input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128"><button class="reveal" type="button" id="auth-reveal" aria-pressed="false">Mostrar</button></span></label>
+        <label class="auth-field" id="auth-confirm-row" hidden><span>Confirmar contraseña</span><input id="auth-confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label>
+        <p class="auth-hint" id="auth-hint" hidden>Usuario de 3 a 32 caracteres (letras, números, punto, guion o guion bajo). Contraseña de al menos 8 caracteres.</p>
+        <p class="status" id="auth-status" role="status" aria-live="polite"></p>
+        <button class="button auth-submit" type="submit" id="auth-submit">Iniciar sesión</button>
+      </form>
+      <div class="lux-dialog-inner" id="account-panel" hidden>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Cerrar">×</button>
+        <div class="eyebrow">MI CUENTA</div>
+        <h2 id="account-panel-name">Hola</h2>
+        <div class="account-summary"><strong id="account-panel-plan">Plan Gratis</strong><span id="account-panel-usage">0 de 5 exportaciones usadas</span></div>
+        <p class="dialog-copy">Tu sesión dura 30 días en este navegador. Al cerrar sesión, este navegador vuelve al plan Gratis como visitante.</p>
+        <p class="status" id="account-panel-status" role="status" aria-live="polite"></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" id="account-logout">Cerrar sesión</button><button class="button" type="button" id="account-plans">Ver planes</button></div>
+      </div>
+    </dialog>
+    <dialog class="lux-dialog" id="plan-dialog" aria-labelledby="plan-dialog-title">
+      <div class="lux-dialog-inner">
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Cerrar">×</button>
+        <div class="eyebrow" id="plan-dialog-eyebrow">CONFIRMAR PLAN</div>
+        <h2 id="plan-dialog-title">Plan Básico</h2>
+        <div class="plan-dialog-price" id="plan-dialog-price">$249 <small>MXN / mes</small></div>
+        <p class="dialog-copy" id="plan-dialog-features"></p>
+        <p class="sim-note" id="plan-dialog-note">Pago simulado · modo de prueba local. No se pide tarjeta y no se realiza ningún cobro.</p>
+        <p class="status" id="plan-dialog-status" role="status" aria-live="polite"></p>
+        <div class="dialog-actions"><button class="button secondary" type="button" data-close-dialog>Cancelar</button><button class="button" type="button" id="plan-dialog-confirm">Confirmar plan</button></div>
+      </div>
+    </dialog>
     <footer class="footer"><span>MarketLens es una herramienta de consulta de datos, no asesoría de inversión ni una plataforma de ejecución.</span><span id="footer-note">Los datos dependen de la disponibilidad de Yahoo Finance.</span></footer>
   </main>
   <script>
@@ -1042,15 +1126,8 @@
       const remaining = account.downloads_remaining === null ? 'sin límite mensual' : `${account.downloads_remaining} restantes`;
       document.getElementById('usage-summary').textContent = `${account.downloads_used} de ${limit} exportaciones usadas · ${remaining}`;
       document.getElementById('usage-period').textContent = `Periodo ${account.period}`;
-      const checkoutConfigured = account.mercado_pago_configured;
-      document.getElementById('email-row').hidden = !checkoutConfigured || account.demo_mode;
-      document.querySelectorAll('[data-plan]').forEach((button) => {
-        button.disabled = !checkoutConfigured || account.demo_mode;
-        button.textContent = account.demo_mode ? 'Pago apagado en demostración' : checkoutConfigured ? 'Suscribirme con Mercado Pago' : 'Pago aún no configurado';
-      });
-      if (checkoutConfigured) {
-        document.getElementById('billing-note').textContent = 'Suscripción mensual recurrente. Antes de salir, Mercado Pago mostrará el plan y el importe para que confirmes la autorización. No se cobra hasta que la autorices.';
-      }
+      renderPlanButtons(account);
+      renderAccountButton(account);
       document.getElementById('top-demo-plan').hidden = !account.demo_mode;
       document.getElementById('demo-banner').hidden = !account.demo_mode;
       if (account.demo_mode) {
@@ -1073,6 +1150,274 @@
         history.replaceState({}, '', `${location.pathname}#planes`);
         showPage('plans', false);
       }
+    }
+
+    // ---------------- Accounts and plan buttons ----------------
+    const PLAN_INFO = {
+      free: { name: 'Gratis', price: 0 },
+      basic: { name: 'Básico', price: 249 },
+      intermediate: { name: 'Intermedio', price: 499 },
+      advanced: { name: 'Avanzado', price: 999 },
+    };
+    let pendingPlan = null;
+    let authMode = 'login';
+
+    function planButtonState(plan, account) {
+      const mode = account.checkout_mode;
+      const signedIn = Boolean(account.user);
+      const current = account.plan_id;
+      if (account.demo_mode) return [true, plan === 'free' ? 'Plan de inicio' : 'Pago apagado en demostración'];
+      if (signedIn && plan === current) return [true, 'Tu plan actual'];
+      if (plan === 'free') {
+        if (current === 'free') return [true, 'Plan de inicio'];
+        if (mode === 'simulated' && signedIn) return [false, 'Volver a Gratis'];
+        return [true, mode === 'mercado_pago' ? 'Cancela desde Mercado Pago' : 'Plan de inicio'];
+      }
+      if (!signedIn) return [false, 'Inicia sesión para elegir'];
+      if (mode === 'simulated') return [false, current === 'free' ? 'Activar plan · prueba' : 'Cambiar a este plan · prueba'];
+      if (mode === 'mercado_pago') return [false, 'Suscribirme con Mercado Pago'];
+      return [true, 'Pago aún no configurado'];
+    }
+
+    function renderPlanButtons(account) {
+      const mode = account.checkout_mode;
+      document.getElementById('email-row').hidden = !(mode === 'mercado_pago' && account.user && !account.demo_mode);
+      document.querySelectorAll('[data-plan]').forEach((button) => {
+        const [disabled, label] = planButtonState(button.dataset.plan, account);
+        button.disabled = disabled;
+        button.textContent = label;
+      });
+      document.querySelectorAll('[data-plan-card]').forEach((card) => {
+        card.classList.toggle('is-current', !account.demo_mode && Boolean(account.user) && card.dataset.planCard === account.plan_id);
+      });
+      const notes = {
+        mercado_pago: 'Suscripción mensual recurrente con Mercado Pago. Antes de salir verás el plan y el importe para autorizarlo; no se cobra hasta que lo autorices.',
+        simulated: 'Modo de prueba local: los planes se activan con un pago simulado, sin tarjeta y sin ningún cobro. Inicia sesión para que el plan quede en tu cuenta.',
+        unavailable: 'Precios y límites propuestos pendientes de validación comercial. Mercado Pago no está configurado; no se realizará ningún cobro desde esta versión.',
+      };
+      document.getElementById('billing-note').textContent = notes[mode] || notes.unavailable;
+    }
+
+    function renderAccountButton(account) {
+      const button = document.getElementById('account-button');
+      if (account.user) {
+        button.replaceChildren();
+        const dot = document.createElement('i');
+        dot.className = 'account-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        button.append(dot, document.createTextNode(account.user.username));
+        button.setAttribute('aria-label', `Mi cuenta: ${account.user.username}`);
+      } else {
+        button.textContent = 'Iniciar sesión';
+        button.setAttribute('aria-label', 'Iniciar sesión o crear cuenta');
+      }
+    }
+
+    function openDialog(dialog) {
+      if (dialog.open) return;
+      if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    }
+    function closeDialog(dialog) {
+      if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      const signup = mode === 'signup';
+      document.getElementById('tab-login').setAttribute('aria-selected', String(!signup));
+      document.getElementById('tab-signup').setAttribute('aria-selected', String(signup));
+      document.getElementById('auth-title').textContent = signup ? 'Crear cuenta' : 'Iniciar sesión';
+      document.getElementById('auth-submit').textContent = signup ? 'Crear cuenta' : 'Iniciar sesión';
+      document.getElementById('auth-confirm-row').hidden = !signup;
+      document.getElementById('auth-hint').hidden = !signup;
+      document.getElementById('auth-password').autocomplete = signup ? 'new-password' : 'current-password';
+      document.getElementById('auth-status').textContent = '';
+    }
+
+    function openAuth(mode = 'login', message = '') {
+      const dialog = document.getElementById('auth-dialog');
+      const signedIn = Boolean(activeAccount?.user);
+      document.getElementById('auth-form').hidden = signedIn;
+      document.getElementById('account-panel').hidden = !signedIn;
+      if (signedIn) {
+        const a = activeAccount;
+        document.getElementById('account-panel-name').textContent = `Hola, ${a.user.username}`;
+        document.getElementById('account-panel-plan').textContent = `Plan ${a.plan_name}`;
+        const limit = a.downloads_limit === null ? 'ilimitadas' : a.downloads_limit;
+        document.getElementById('account-panel-usage').textContent = `${a.downloads_used} de ${limit} exportaciones CSV usadas · periodo ${a.period}`;
+        document.getElementById('account-panel-status').textContent = '';
+      } else {
+        setAuthMode(mode);
+        document.getElementById('auth-copy').textContent = message || 'Tu plan y tus descargas te acompañan en cualquier navegador.';
+      }
+      openDialog(dialog);
+      (signedIn ? document.getElementById('account-plans') : document.getElementById('auth-username')).focus();
+    }
+
+    async function postJSON(url, body) {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      let result = {};
+      try { result = await response.json(); } catch (error) { result = {}; }
+      if (!response.ok) {
+        const failure = new Error(result.error || 'No se pudo completar la solicitud.');
+        failure.code = result.code;
+        throw failure;
+      }
+      return result;
+    }
+
+    async function accountChanged(account, message) {
+      renderAccount(account);
+      if (message) setBillingStatus(message, 'success');
+      // Refresh analytics so newly unlocked (or locked) metrics match the plan.
+      if (lastResult) await queryMarketData();
+    }
+
+    document.getElementById('account-button').addEventListener('click', () => openAuth('login'));
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => tab.addEventListener('click', () => setAuthMode(tab.dataset.authTab)));
+    document.querySelectorAll('[data-close-dialog]').forEach((button) => button.addEventListener('click', () => {
+      closeDialog(button.closest('dialog'));
+    }));
+    document.getElementById('auth-dialog').addEventListener('close', () => {
+      document.getElementById('auth-password').value = '';
+      document.getElementById('auth-confirm').value = '';
+    });
+    document.getElementById('auth-reveal').addEventListener('click', (event) => {
+      const input = document.getElementById('auth-password');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      document.getElementById('auth-confirm').type = show ? 'text' : 'password';
+      event.currentTarget.textContent = show ? 'Ocultar' : 'Mostrar';
+      event.currentTarget.setAttribute('aria-pressed', String(show));
+    });
+    document.getElementById('auth-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = document.getElementById('auth-status');
+      const username = document.getElementById('auth-username').value.trim();
+      const password = document.getElementById('auth-password').value;
+      if (authMode === 'signup' && password !== document.getElementById('auth-confirm').value) {
+        status.textContent = 'Las contraseñas no coinciden.';
+        status.className = 'status error';
+        return;
+      }
+      const submit = document.getElementById('auth-submit');
+      submit.disabled = true;
+      status.textContent = authMode === 'signup' ? 'Creando tu cuenta…' : 'Verificando…';
+      status.className = 'status';
+      try {
+        const account = await postJSON(`/api/auth/${authMode === 'signup' ? 'signup' : 'login'}`, { username, password });
+        closeDialog(document.getElementById('auth-dialog'));
+        await accountChanged(account, authMode === 'signup' ? `Cuenta creada. Bienvenido, ${account.user.username}.` : `Sesión iniciada como ${account.user.username}.`);
+        if (pendingPlan) {
+          const plan = pendingPlan;
+          pendingPlan = null;
+          showPage('plans');
+          choosePlan(plan);
+        }
+      } catch (error) {
+        status.textContent = error.message;
+        status.className = 'status error';
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    document.getElementById('account-logout').addEventListener('click', async () => {
+      try {
+        const account = await postJSON('/api/auth/logout');
+        closeDialog(document.getElementById('auth-dialog'));
+        await accountChanged(account, 'Sesión cerrada. Este navegador vuelve al plan Gratis.');
+      } catch (error) {
+        const status = document.getElementById('account-panel-status');
+        status.textContent = error.message;
+        status.className = 'status error';
+      }
+    });
+    document.getElementById('account-plans').addEventListener('click', () => {
+      closeDialog(document.getElementById('auth-dialog'));
+      showPage('plans');
+    });
+
+    function openPlanDialog(plan) {
+      const info = PLAN_INFO[plan];
+      const card = document.querySelector(`[data-plan-card="${plan}"]`);
+      const toFree = plan === 'free';
+      document.getElementById('plan-dialog-eyebrow').textContent = toFree ? 'CAMBIAR DE PLAN' : 'CONFIRMAR PLAN';
+      document.getElementById('plan-dialog-title').textContent = toFree ? 'Volver al plan Gratis' : `Plan ${info.name}`;
+      document.getElementById('plan-dialog-price').innerHTML = `$${info.price.toLocaleString('es-MX')} <small>MXN / mes</small>`;
+      document.getElementById('plan-dialog-features').textContent = card?.querySelector('.plan-limit')?.textContent || '';
+      document.getElementById('plan-dialog-note').textContent = toFree
+        ? 'Tu plan de prueba se cancela de inmediato y vuelves a 5 exportaciones CSV al mes.'
+        : 'Pago simulado · modo de prueba local. No se pide tarjeta y no se realiza ningún cobro.';
+      const confirm = document.getElementById('plan-dialog-confirm');
+      confirm.textContent = toFree ? 'Volver a Gratis' : 'Confirmar plan';
+      confirm.dataset.targetPlan = plan;
+      document.getElementById('plan-dialog-status').textContent = '';
+      openDialog(document.getElementById('plan-dialog'));
+      confirm.focus();
+    }
+
+    document.getElementById('plan-dialog-confirm').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const plan = button.dataset.targetPlan;
+      const status = document.getElementById('plan-dialog-status');
+      button.disabled = true;
+      status.textContent = plan === 'free' ? 'Cambiando a Gratis…' : 'Activando plan…';
+      status.className = 'status';
+      try {
+        const account = plan === 'free'
+          ? await postJSON('/api/billing/cancel')
+          : await postJSON('/api/billing/simulate', { plan_id: plan });
+        closeDialog(document.getElementById('plan-dialog'));
+        await accountChanged(account, plan === 'free'
+          ? 'Listo: volviste al plan Gratis.'
+          : `Plan ${account.plan_name} activado (pago simulado, sin cobro).`);
+      } catch (error) {
+        if (error.code === 'login_required') {
+          closeDialog(document.getElementById('plan-dialog'));
+          pendingPlan = plan;
+          openAuth('login', 'Tu sesión terminó. Inicia sesión de nuevo para continuar.');
+        } else {
+          status.textContent = error.message;
+          status.className = 'status error';
+        }
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    async function startMercadoPagoCheckout(plan, button) {
+      const email = document.getElementById('payer-email').value.trim();
+      if (!email) {
+        setBillingStatus('Escribe tu correo para continuar al checkout seguro de Mercado Pago.', 'error');
+        document.getElementById('payer-email').focus();
+        return;
+      }
+      button.disabled = true;
+      setBillingStatus('Creando la autorización mensual en Mercado Pago…');
+      try {
+        const result = await postJSON('/api/billing/checkout', { plan_id: plan, email });
+        location.assign(result.checkout_url);
+      } catch (error) {
+        setBillingStatus(error.message, 'error');
+        button.disabled = false;
+      }
+    }
+
+    function choosePlan(plan, button = document.querySelector(`[data-plan="${plan}"]`)) {
+      if (!activeAccount) return;
+      if (!activeAccount.user) {
+        pendingPlan = plan;
+        openAuth('signup', `Crea una cuenta o inicia sesión para elegir el plan ${PLAN_INFO[plan].name}. Tu plan quedará guardado en tu cuenta.`);
+        return;
+      }
+      if (plan === activeAccount.plan_id) return;
+      const mode = activeAccount.checkout_mode;
+      if (mode === 'simulated') openPlanDialog(plan);
+      else if (mode === 'mercado_pago' && plan !== 'free') startMercadoPagoCheckout(plan, button);
     }
 
     function setBillingStatus(message, kind = '') {
@@ -2215,29 +2560,7 @@
     });
     document.getElementById('start-date').addEventListener('change', updateExportLink);
     document.getElementById('end-date').addEventListener('change', updateExportLink);
-    document.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', async () => {
-      const email = document.getElementById('payer-email').value.trim();
-      if (!email) {
-        setBillingStatus('Escribe tu correo para continuar al checkout seguro de Mercado Pago.', 'error');
-        document.getElementById('payer-email').focus();
-        return;
-      }
-      button.disabled = true;
-      setBillingStatus('Creando la autorización mensual en Mercado Pago…');
-      try {
-        const response = await fetch('/api/billing/checkout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan_id: button.dataset.plan, email }),
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'No se pudo iniciar el checkout.');
-        location.assign(result.checkout_url);
-      } catch (error) {
-        setBillingStatus(error.message, 'error');
-        button.disabled = false;
-      }
-    }));
+    document.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', () => choosePlan(button.dataset.plan, button)));
     reportButton.addEventListener('click', (event) => {
       const status = document.getElementById('report-status');
       if (reportButton.getAttribute('aria-disabled') === 'true') {
@@ -2320,7 +2643,7 @@
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   if (!fine.matches || calm.matches || !window.requestAnimationFrame || !CSS.supports('clip-path', 'polygon(0 0, 1px 0, 0 1px)')) return;
 
-  const SNAP = 'a[href], button, summary, select, label, [role="button"], input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"], .mover-item, .featured-item, .discover-result, .asset-option span, .term';
+  const SNAP = 'a[href], button, summary, select, label:not(.auth-field), [role="button"], input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"], .mover-item, .featured-item, .discover-result, .asset-option span, .term';
   const NATIVE = 'input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="range"]), textarea, [contenteditable="true"], iframe, svg.line-chart, svg.chart, :disabled, [aria-disabled="true"]';
   const FREE_SIZE = 34, GROW_SIZE = 50, PAD = 6, N = 96, TAU = Math.PI * 2;
 
@@ -2333,6 +2656,14 @@
   pearl.className = 'lq-pearl';
   pearl.setAttribute('aria-hidden', 'true');
   document.body.append(el, pearl);
+  // Modal dialogs render in the browser's top layer, above any z-index. While one is
+  // open, the cursor lives inside it so it stays visible over the dialog and its backdrop.
+  const syncLayer = () => {
+    const open = [...document.querySelectorAll('dialog[open]')];
+    const host = open[open.length - 1] || document.body;
+    if (el.parentNode !== host) host.append(el, pearl);
+  };
+  new MutationObserver(syncLayer).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
   const mark = el.querySelector('.lq-mark');
   root.classList.add('lq-on');
 

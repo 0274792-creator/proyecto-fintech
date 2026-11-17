@@ -1,0 +1,31 @@
+# Render Blueprint: MarketLens private beta, always online (free plan).
+# Secrets are NOT stored here: Render asks for the values marked `sync: false`
+# when you create the Blueprint, and keeps them in its private environment.
+services:
+  - type: web
+    name: marketlens-beta
+    runtime: python
+    plan: free
+    branch: feature/accounts-and-plans
+    rootDir: market_data_exports
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: MARKETLENS_BIND_HOST
+        value: 0.0.0.0
+      # Without the invite the app sends no response at all; refuse to start without one.
+      - key: MARKETLENS_REQUIRE_INVITE
+        value: "true"
+      - key: MARKETLENS_BETA_TOKEN
+        sync: false
+      # Recreates the Advanced demo profile (prueba.avanzado) on every start.
+      - key: MARKETLENS_TRIAL_PASSWORD
+        sync: false
+      # Plans use the no-charge simulated checkout; Mercado Pago stays off.
+      - key: MARKETLENS_SIMULATED_CHECKOUT
+        value: "true"
+      - key: MARKETLENS_SECURE_COOKIES
+        value: "true"

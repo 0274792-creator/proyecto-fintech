@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 import threading
 import time
@@ -232,6 +233,60 @@ def create_preapproval(user_id: str, plan_id: str, email: str) -> dict[str, str]
             (user_id, str(provider_id), plan_id, email, datetime.now(timezone.utc).isoformat()),
         )
     return {"checkout_url": checkout_url}
+
+
+# ---------- Simulated checkout (local testing only, never charges) ----------
+# Used when Mercado Pago is not configured and the server runs on this computer.
+# Simulated subscriptions are marked with a "sim_" provider id so they can never
+# be confused with, or replace, a real Mercado Pago preapproval.
+SIMULATED_PREFIX = "sim_"
+
+
+def _active_real_subscription(connection, user_id: str) -> bool:
+    row = connection.execute(
+        "SELECT provider_id, status FROM subscriptions WHERE user_id = ? "
+        "ORDER BY updated_at DESC LIMIT 1",
+        (user_id,),
+    ).fetchone()
+    return bool(row and row["status"] == "authorized" and not row["provider_id"].startswith(SIMULATED_PREFIX))
+
+
+def activate_simulated_plan(user_id: str, plan_id: str, db_path: Path | str | None = None) -> dict[str, Any]:
+    """Switch the account to ``plan_id`` without any payment (test mode)."""
+    if plan_id not in PLANS:
+        raise ValueError("El plan seleccionado no existe.")
+    initialize_database(db_path)
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect(db_path) as connection:
+        if _active_real_subscription(connection, user_id):
+            raise ValueError("Esta cuenta tiene una suscripción real de Mercado Pago; gestiónala desde Mercado Pago.")
+        connection.execute(
+            "UPDATE subscriptions SET status = 'cancelled', updated_at = ? "
+            "WHERE user_id = ? AND status IN ('authorized', 'pending') AND provider_id LIKE ?",
+            (now, user_id, SIMULATED_PREFIX + "%"),
+        )
+        connection.execute(
+            "INSERT INTO subscriptions (user_id, provider_id, plan_id, status, payer_email, updated_at) "
+            "VALUES (?, ?, ?, 'authorized', 'pago-simulado', ?)",
+            # Microsecond-later timestamp keeps the new plan as the latest row.
+            (user_id, SIMULATED_PREFIX + secrets.token_hex(12), plan_id,
+             (datetime.now(timezone.utc) + timedelta(microseconds=1)).isoformat()),
+        )
+    return account_status(user_id, db_path)
+
+
+def cancel_simulated_plan(user_id: str, db_path: Path | str | None = None) -> dict[str, Any]:
+    """Return a test-mode account to the free plan."""
+    initialize_database(db_path)
+    with _connect(db_path) as connection:
+        if _active_real_subscription(connection, user_id):
+            raise ValueError("Esta cuenta tiene una suscripción real de Mercado Pago; cancélala desde Mercado Pago.")
+        connection.execute(
+            "UPDATE subscriptions SET status = 'cancelled', updated_at = ? "
+            "WHERE user_id = ? AND status IN ('authorized', 'pending') AND provider_id LIKE ?",
+            (datetime.now(timezone.utc).isoformat(), user_id, SIMULATED_PREFIX + "%"),
+        )
+    return account_status(user_id, db_path)
 
 
 def expire_stale_pending(user_id: str, db_path: Path | str | None = None) -> int:

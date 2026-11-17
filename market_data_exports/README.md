@@ -28,6 +28,29 @@ El plan Gratis permite consultas históricas y velas OHLC. Básico desbloquea re
 
 La gráfica de velas y las figuras son herramientas descriptivas: la detección de patrones es aproximada y puede producir falsos positivos. Los escenarios muestran cuantiles empíricos de ventanas históricas solapadas; no son pronósticos, probabilidades futuras ni recomendaciones de inversión. No se incluyen comisiones, impuestos ni cambios de régimen de mercado.
 
+## Cuentas y planes
+
+El botón «Iniciar sesión» de la barra superior abre el portal de cuenta: crea una cuenta con usuario y contraseña o inicia sesión. Las contraseñas se guardan solo como hash PBKDF2-SHA256 con sal; la sesión dura 30 días en una cookie HttpOnly y, tras 5 intentos fallidos, ese usuario queda bloqueado 15 minutos. Tu plan y tu cuota de descargas pertenecen a la cuenta, así que te siguen en cualquier navegador; al crear la cuenta se conservan las descargas que ya usaste como visitante, y al cerrar sesión el navegador vuelve al plan Gratis.
+
+Los botones de los planes piden iniciar sesión y luego:
+
+- Con Mercado Pago configurado, abren el checkout real.
+- Sin Mercado Pago y con el servidor en esta computadora (`127.0.0.1`), usan un **pago simulado**: una ventana confirma el plan y el precio y lo activa sin tarjeta ni cobro. Puedes cambiar de plan o volver a Gratis. Para permitirlo en otro host, define `MARKETLENS_SIMULATED_CHECKOUT=true`; nunca se usa si Mercado Pago está configurado.
+
+### Perfil de prueba del plan Avanzado
+
+Para demostraciones, `python create_trial_account.py` (desde esta carpeta, con el Python de `../.venv`) crea o restablece la cuenta `prueba.avanzado` en el plan Avanzado con un pago simulado y muestra una contraseña aleatoria una sola vez. Usa `--username` y `--password` para elegir otros datos.
+
+## Beta privada con enlace
+
+Desde la raíz del proyecto, `./start_beta.sh` publica la app en una dirección HTTPS gratuita `*.trycloudflare.com` (túnel rápido de Cloudflare, sin cuenta ni puertos abiertos) y muestra un enlace de invitación. Sin ese enlace la app es invisible: el servidor no responde nada y cierra la conexión, así que la dirección parece apagada (el webhook de pagos solo queda accesible si Mercado Pago está configurado). La beta solo está en línea mientras el script corre en esta computadora, y la dirección cambia cada vez que inicia. El código de invitación se conserva entre reinicios; `INVITE=tu-codigo-secreto ./start_beta.sh` lo elige a mano (16+ caracteres) y `NEW_INVITE=1 ./start_beta.sh` genera uno nuevo e invalida los enlaces anteriores. Requiere `.venv` y el binario `cloudflared` en `.tools/` (el script indica cómo obtenerlos).
+
+## Beta en línea 24/7 (Render, plan gratuito)
+
+`render.yaml` (en la raíz) despliega la beta en Render sin depender de esta computadora. En Render: **New → Blueprint**, elige este repositorio y escribe los dos secretos que pide: `MARKETLENS_BETA_TOKEN` (código de invitación, 16+ caracteres) y `MARKETLENS_TRIAL_PASSWORD` (contraseña del perfil `prueba.avanzado`). El enlace para compartir es `https://<servicio>.onrender.com/?invite=<código>`; sin él la app no responde. Si falta el código, el servidor se niega a arrancar.
+
+Límites del plan gratuito: el servicio se duerme tras 15 minutos sin visitas (la siguiente visita tarda ~1 minuto) y el disco se reinicia al dormir o redesplegar, así que las cuentas creadas por visitantes se borran; el perfil de prueba se vuelve a crear en cada arranque. Los planes usan el pago simulado, sin cobros.
+
 ## Informe comparativo
 
 El informe (`/informe`) compara 2 o 3 activos en sus fechas de cotización comunes, con base 100. Está disponible en todos los planes con los mismos permisos que el panel: Gratis ve la gráfica; Básico agrega rendimiento acumulado y CAGR; Intermedio/Avanzado agregan volatilidad, caída máxima y Sharpe. Cada activo muestra su moneda de cotización y, si las monedas son distintas (por ejemplo MXN y USD), el informe lo advierte porque no se aplica conversión cambiaria.
@@ -49,5 +72,5 @@ Desde esta carpeta, ejecuta `python -m unittest discover -v`. Las pruebas usan d
 
 - Yahoo Finance puede retrasar, modificar o limitar la disponibilidad de sus datos; no es una fuente oficial de precios en tiempo real ni tiene licencia para redistribución comercial. Las consultas se guardan en memoria 15 minutos para no repetir descargas.
 - Solo las descargas CSV cuentan para la cuota; la tabla en pantalla no se mide.
-- La app es local y experimental; no incluye cuentas, autenticación, alojamiento de producción, custodia, asesoría ni ejecución de inversiones.
+- La app es local y experimental: tiene cuentas con usuario y contraseña, pero sin verificación de correo ni recuperación de contraseña; no incluye alojamiento de producción, custodia, asesoría ni ejecución de inversiones.
 - El CSV descargado incluye las columnas de precio/volumen disponibles, fecha, activo, ticker y moneda.
