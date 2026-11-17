@@ -1,0 +1,15 @@
+# Local runtime data and secrets
+market_data_exports/*.sqlite3
+market_data_exports/*.db
+market_data_exports/.env
+market_data_exports/.env.*
+!market_data_exports/.env.example
+
+# Python cache and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local project backups
+Respaldo_MarketLens_*/

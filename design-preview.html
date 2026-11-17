@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MarketLens · Vista previa del diseño</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b4d;
+      --muted: #7d8ba1;
+      --line: #e9eef4;
+      --paper: #f6f8fb;
+      --white: #fff;
+      --navy: #102b4e;
+      --blue: #3867f6;
+      --blue-soft: #edf2ff;
+      --teal: #26b99a;
+      --green: #159b79;
+      --red: #d96e73;
+      --shadow: 0 10px 30px rgba(25, 48, 80, .045);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; -webkit-font-smoothing: antialiased; }
+    button { font: inherit; cursor: pointer; }
+    .app { min-height: 100vh; }
+    .sidebar { width: 238px; position: fixed; inset: 0 auto 0 0; z-index: 3; display: flex; flex-direction: column; padding: 27px 16px 18px; background: var(--navy); color: #dbe5f1; }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px 34px; color: #fff; font-weight: 720; letter-spacing: -.45px; font-size: 18px; }
+    .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 10px; background: #3e6df5; box-shadow: 0 5px 14px #091c3855; }
+    .brand-mark svg { width: 19px; height: 19px; }
+    .nav-label { padding: 0 11px; color: #8298b5; font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: 1.35px; margin: 0 0 9px; }
+    .nav { display: grid; gap: 5px; }
+    .nav button { border: 0; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 12px; color: #aabbd0; background: transparent; border-radius: 9px; text-align: left; font-size: 13px; transition: .18s ease; }
+    .nav button:hover { color: #fff; background: #ffffff0d; }
+    .nav button.active { color: white; background: #ffffff17; box-shadow: inset 3px 0 #5e83ff; }
+    .nav svg { width: 17px; height: 17px; opacity: .9; }
+    .nav .badge { margin-left: auto; padding: 3px 7px; border-radius: 99px; background: #ffffff17; color: #d4e2f1; font-size: 10px; }
+    .side-spacer { flex: 1; }
+    .source-card { margin: 0 3px 14px; padding: 13px 12px; border: 1px solid #ffffff16; border-radius: 11px; background: #ffffff08; }
+    .source-top { display: flex; align-items: center; gap: 8px; color: #eaf1fb; font-weight: 650; font-size: 11px; }
+    .source-dot { width: 7px; height: 7px; border-radius: 50%; background: #45d5a3; box-shadow: 0 0 0 3px #45d5a322; }
+    .source-card p { margin: 8px 0 0; color: #91a5bf; font-size: 10px; line-height: 1.55; }
+    .profile { display: flex; gap: 10px; align-items: center; padding: 14px 9px 0; border-top: 1px solid #ffffff17; }
+    .avatar { width: 33px; height: 33px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 50%; color: #2453c9; background: #dbe7ff; font-weight: 750; font-size: 11px; }
+    .profile strong { display: block; color: #f3f6fb; font-size: 11px; font-weight: 630; }
+    .profile span { display: block; margin-top: 3px; color: #91a5bf; font-size: 10px; }
+    main { margin-left: 238px; min-height: 100vh; }
+    .topbar { height: 70px; display: flex; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid #e8edf3; background: #ffffffd9; }
+    .crumb { color: #8290a5; font-size: 12px; }
+    .crumb strong { color: #344762; font-weight: 600; }
+    .top-actions { display: flex; align-items: center; gap: 17px; }
+    .demo-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #f2d8a4; background: #fff9e9; border-radius: 99px; color: #9b6a12; font-size: 10px; font-weight: 700; letter-spacing: .1px; }
+    .demo-pill i { width: 6px; height: 6px; border-radius: 50%; background: #e6a633; }
+    .icon-btn { position: relative; width: 34px; height: 34px; border: 1px solid var(--line); display: grid; place-items: center; border-radius: 9px; color: #63738a; background: #fff; }
+    .icon-btn svg { width: 16px; height: 16px; }
+    .icon-btn .notify { position: absolute; top: 7px; right: 8px; width: 5px; height: 5px; border-radius: 50%; background: #ef7474; border: 1px solid #fff; }
+    .main-wrap { max-width: 1510px; margin: auto; padding: 31px 38px 46px; }
+    .welcome { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 23px; }
+    .eyebrow { color: var(--blue); font-size: 10px; font-weight: 780; text-transform: uppercase; letter-spacing: 1.25px; margin-bottom: 8px; }
+    h1 { margin: 0; color: #172b4d; font-size: 25px; letter-spacing: -.8px; line-height: 1.2; font-weight: 730; }
+    .subhead { color: var(--muted); margin: 8px 0 0; font-size: 12px; }
+    .primary { border: 0; display: inline-flex; align-items: center; gap: 9px; padding: 10px 15px; color: #fff; background: var(--blue); border-radius: 8px; font-size: 11px; font-weight: 680; box-shadow: 0 5px 12px #3867f626; transition: .18s; }
+    .primary:hover { background: #2857e6; transform: translateY(-1px); }
+    .primary svg { width: 15px; height: 15px; }
+    .filter-card { display: flex; align-items: center; gap: 25px; min-height: 73px; margin-bottom: 19px; padding: 13px 17px; background: #fff; border: 1px solid #e9eef4; border-radius: 12px; box-shadow: var(--shadow); }
+    .filter-label { color: #8592a5; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .65px; margin-right: 3px; }
+    .asset-select { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .chip { display: inline-flex; align-items: center; gap: 7px; min-height: 31px; border: 1px solid #e8edf4; border-radius: 7px; padding: 0 10px; color: #5e6d82; background: white; font-size: 10px; font-weight: 620; transition: .15s; }
+    .chip:hover { border-color: #b8c8f5; }
+    .chip.selected { color: #315bd0; border-color: #cbd8ff; background: #f2f5ff; }
+    .chip .check { width: 12px; height: 12px; display: grid; place-items: center; border: 1px solid #cbd3df; border-radius: 3px; background: #fff; font-size: 9px; line-height: 1; }
+    .chip.selected .check { color: white; border-color: var(--blue); background: var(--blue); }
+    .filter-divider { height: 32px; width: 1px; background: var(--line); }
+    .date-filter { display: flex; align-items: center; gap: 8px; color: #6f7e92; font-size: 10px; white-space: nowrap; }
+    .date-box { border: 1px solid #e8edf4; border-radius: 7px; padding: 8px 9px; color: #40516a; background: white; font-size: 10px; }
+    .date-box span { color: #9ba7b7; margin-right: 7px; }
+    .filter-go { margin-left: auto; border: 0; background: transparent; color: #315bd0; font-weight: 680; font-size: 10px; padding: 9px; white-space: nowrap; }
+    .filter-go:hover { color: #173da8; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 17px; }
+    .stat-card { min-height: 102px; display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 17px; border: 1px solid #e9eef4; border-radius: 11px; background: #fff; box-shadow: var(--shadow); }
+    .stat-label { color: #8290a5; font-size: 10px; font-weight: 600; }
+    .stat-value { margin-top: 11px; font-size: 21px; font-weight: 720; letter-spacing: -.55px; color: #243957; }
+    .stat-note { margin-top: 5px; color: #a0aabb; font-size: 9px; }
+    .stat-icon { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 9px; color: #4f72db; background: #eff3ff; }
+    .stat-icon.teal { color: #159b79; background: #eaf8f4; }
+    .stat-icon.amber { color: #c78d2d; background: #fff6e8; }
+    .stat-icon svg { width: 16px; height: 16px; }
+    .content-grid { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, .82fr); gap: 16px; margin-bottom: 16px; }
+    .panel { background: #fff; border: 1px solid #e9eef4; border-radius: 12px; box-shadow: var(--shadow); }
+    .panel-head { display: flex; align-items: flex-start; justify-content: space-between; padding: 18px 19px 0; }
+    .panel-title { font-size: 12px; font-weight: 720; color: #2a3c58; }
+    .panel-caption { margin-top: 5px; font-size: 9px; color: #98a4b5; }
+    .periods { display: flex; gap: 2px; padding: 3px; background: #f3f5f9; border-radius: 7px; }
+    .periods button { border: 0; padding: 5px 8px; border-radius: 5px; color: #8a97a9; background: transparent; font-size: 9px; }
+    .periods button.active { color: #315bd0; background: #fff; box-shadow: 0 1px 3px #20385f12; font-weight: 700; }
+    .chart-legend { display: flex; gap: 17px; padding: 17px 20px 0; color: #7f8da0; font-size: 9px; }
+    .legend-item { display: flex; gap: 6px; align-items: center; }
+    .legend-line { width: 13px; height: 3px; border-radius: 3px; background: #416cf2; }
+    .legend-line.gold { background: #e5ad55; }
+    .chart { height: 211px; padding: 7px 15px 4px 5px; }
+    .chart svg { width: 100%; height: 100%; overflow: visible; }
+    .chart-grid { stroke: #edf1f6; stroke-width: 1; }
+    .chart-label { fill: #a1adbc; font-size: 9px; font-family: inherit; }
+    .table-panel { overflow: hidden; }
+    .table-panel .panel-head { padding-bottom: 14px; align-items: center; }
+    .view-all { color: #3867f6; font-size: 10px; font-weight: 650; text-decoration: none; }
+    .asset-row { display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; border-top: 1px solid #f0f3f7; }
+    .asset-name-wrap { display: flex; align-items: center; gap: 9px; }
+    .asset-logo { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 8px; font-size: 9px; font-weight: 780; color: #846023; background: #fff3da; }
+    .asset-logo.blue { color: #315bd0; background: #edf2ff; }
+    .asset-logo.green { color: #138568; background: #eaf8f4; }
+    .asset-name strong { display: block; color: #40516a; font-size: 10px; font-weight: 670; }
+    .asset-name span { display: block; margin-top: 3px; color: #9aa6b5; font-size: 9px; }
+    .asset-price { text-align: right; }
+    .asset-price strong { display: block; color: #334963; font-size: 11px; font-weight: 700; }
+    .asset-price span { display: block; margin-top: 3px; color: var(--green); font-size: 9px; font-weight: 650; }
+    .asset-price span.down { color: var(--red); }
+    .data-panel { overflow: hidden; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+    th { padding: 10px 17px; text-align: left; color: #96a2b2; background: #fafbfd; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .55px; }
+    td { padding: 12px 17px; border-top: 1px solid #f0f3f7; color: #68788e; font-size: 10px; }
+    td:first-child { color: #52647b; font-weight: 620; }
+    .asset-tag { display: inline-flex; padding: 4px 7px; border-radius: 5px; color: #315bd0; background: #eff3ff; font-size: 9px; font-weight: 650; }
+    .positive { color: var(--green); font-weight: 650; }
+    .bottom-note { display: flex; justify-content: space-between; padding: 13px 17px; color: #9ba7b6; border-top: 1px solid #f0f3f7; font-size: 9px; }
+    .bottom-note a { color: #3867f6; text-decoration: none; font-weight: 650; }
+    .toast { position: fixed; z-index: 10; right: 24px; bottom: 22px; max-width: 350px; padding: 13px 16px; border: 1px solid #dce6ff; border-radius: 9px; background: #fff; color: #40516a; box-shadow: 0 12px 35px #1c315326; font-size: 11px; opacity: 0; transform: translateY(12px); pointer-events: none; transition: .25s; }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 1050px) {
+      .sidebar { width: 205px; }
+      main { margin-left: 205px; }
+      .topbar { padding: 0 24px; }
+      .main-wrap { padding: 26px 24px 38px; }
+      .filter-card { flex-wrap: wrap; gap: 11px 17px; }
+      .filter-divider { display: none; }
+      .filter-go { margin-left: 0; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 760px) {
+      .sidebar { width: 62px; padding: 19px 8px; align-items: center; }
+      .brand { padding: 0 0 27px; }
+      .brand > span, .nav-label, .nav button span, .nav .badge, .source-card, .profile > div:last-child { display: none; }
+      .nav { width: 100%; }
+      .nav button { justify-content: center; padding: 0; }
+      .profile { justify-content: center; padding: 13px 0 0; }
+      main { margin-left: 62px; }
+      .topbar { height: 58px; padding: 0 15px; }
+      .main-wrap { padding: 22px 15px 30px; }
+      .welcome { align-items: flex-start; gap: 14px; flex-direction: column; }
+      .welcome .primary { align-self: stretch; justify-content: center; }
+      .content-grid { grid-template-columns: 1fr; }
+      .filter-card { align-items: flex-start; }
+      .asset-select { width: 100%; }
+      .date-filter { flex-wrap: wrap; }
+      .filter-go { margin-left: auto; }
+      .chart { height: 190px; }
+      .demo-pill { font-size: 0; gap: 0; width: 20px; height: 20px; justify-content: center; padding: 0; }
+      .demo-pill i { width: 7px; height: 7px; }
+    }
+    @media (max-width: 420px) {
+      .stats { gap: 9px; }
+      .stat-card { min-height: 90px; padding: 13px; }
+      .stat-value { font-size: 18px; }
+      .periods button { padding: 5px 6px; }
+      .panel-head { padding-left: 14px; padding-right: 14px; }
+      .chart-legend { padding-left: 15px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 17.5 9.1 12l3.3 3.2L20 7" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.8 7H20v5.2" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <span>MarketLens</span>
+      </div>
+      <div class="nav-label">Espacio de trabajo</div>
+      <nav class="nav" aria-label="Navegación principal">
+        <button class="active" data-view="Resumen"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg><span>Resumen</span></button>
+        <button data-view="Datos históricos"><svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h16M7 15l3.4-4 3 2.2L19 7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Datos históricos</span></button>
+        <button data-view="Activos"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h16M4 12h16M4 16.5h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="7.5" r="2" fill="#102b4e" stroke="currentColor" stroke-width="1.7"/><circle cx="15" cy="12" r="2" fill="#102b4e" stroke="currentColor" stroke-width="1.7"/></svg><span>Mis activos</span><span class="badge">3</span></button>
+        <button data-view="Exportaciones"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5v11m0 0 4-4m-4 4-4-4M5 16v3.5h14V16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Exportaciones</span></button>
+      </nav>
+      <div class="side-spacer"></div>
+      <div class="source-card"><div class="source-top"><i class="source-dot"></i> Fuente de datos</div><p>Yahoo Finance · yfinance<br>Datos históricos de mercado</p></div>
+      <div class="profile"><div class="avatar">AS</div><div><strong>Analista</strong><span>Espacio personal</span></div></div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <div class="crumb">Workspace <span style="padding:0 7px;color:#c0c9d5">/</span> <strong id="crumb-current">Resumen</strong></div>
+        <div class="top-actions"><span class="demo-pill"><i></i> Maqueta · datos ilustrativos</span><button class="icon-btn" aria-label="Notificaciones"><svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><i class="notify"></i></button></div>
+      </header>
+      <div class="main-wrap">
+        <section class="welcome">
+          <div><div class="eyebrow">Tu espacio de mercado</div><h1>Explora tus datos</h1><p class="subhead">Consulta el historial y prepara tus archivos para analizarlo.</p></div>
+          <button class="primary" id="export-top"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5v11m0 0 4-4m-4 4-4-4M5 16v3.5h14V16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar datos</button>
+        </section>
+        <section class="filter-card" aria-label="Filtros de activos y fechas">
+          <div><div class="filter-label" style="margin-bottom:8px">Activos</div><div class="asset-select">
+            <button class="chip selected"><span class="check">✓</span> GLD</button><button class="chip selected"><span class="check">✓</span> S&amp;P 500</button><button class="chip"><span class="check"></span> Solera</button>
+          </div></div>
+          <div class="filter-divider"></div>
+          <div><div class="filter-label" style="margin-bottom:8px">Rango de fechas</div><div class="date-filter"><div class="date-box"><span>Desde</span>01 ene 2020</div><span style="color:#b1bbc8">—</span><div class="date-box"><span>Hasta</span>Hoy</div></div></div>
+          <button class="filter-go" id="refresh">↻ &nbsp;Actualizar vista</button>
+        </section>
+        <section class="stats" aria-label="Resumen del conjunto de datos">
+          <article class="stat-card"><div><div class="stat-label">Activos seleccionados</div><div class="stat-value" id="asset-count">02</div><div class="stat-note">de 03 disponibles</div></div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h16M4 12h16M4 16.5h16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></div></article>
+          <article class="stat-card"><div><div class="stat-label">Periodo consultado</div><div class="stat-value" style="font-size:18px">5 años</div><div class="stat-note">Desde ene 2020</div></div><div class="stat-icon teal"><svg viewBox="0 0 24 24" fill="none"><rect x="3.5" y="5" width="17" height="15.5" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M7.5 3.5v3M16.5 3.5v3M4 9.5h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></div></article>
+          <article class="stat-card"><div><div class="stat-label">Filas disponibles</div><div class="stat-value">1,248</div><div class="stat-note">En la vista de demostración</div></div><div class="stat-icon amber"><svg viewBox="0 0 24 24" fill="none"><path d="M5 4.5h14v15H5zM8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div></article>
+          <article class="stat-card"><div><div class="stat-label">Última actualización</div><div class="stat-value" style="font-size:18px">Hoy, 09:41</div><div class="stat-note">Ejemplo visual · no conectado</div></div><div class="stat-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M20 11.5a8 8 0 1 1-2.3-5.6M20 4.5v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></div></article>
+        </section>
+        <section class="content-grid">
+          <article class="panel">
+            <div class="panel-head"><div><div class="panel-title">Evolución del mercado</div><div class="panel-caption">Comparación ilustrativa · base 100</div></div><div class="periods" aria-label="Periodo de gráfico"><button>1M</button><button>6M</button><button class="active">1A</button><button>5A</button><button>Máx.</button></div></div>
+            <div class="chart-legend"><span class="legend-item"><i class="legend-line"></i> S&amp;P 500</span><span class="legend-item"><i class="legend-line gold"></i> GLD</span></div>
+            <div class="chart"><svg viewBox="0 0 700 210" preserveAspectRatio="none" role="img" aria-label="Gráfico ilustrativo de evolución histórica">
+              <defs><linearGradient id="areaBlue" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#416cf2" stop-opacity=".15"/><stop offset="1" stop-color="#416cf2" stop-opacity="0"/></linearGradient><linearGradient id="areaGold" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#e5ad55" stop-opacity=".11"/><stop offset="1" stop-color="#e5ad55" stop-opacity="0"/></linearGradient></defs>
+              <line class="chart-grid" x1="45" y1="24" x2="690" y2="24"/><line class="chart-grid" x1="45" y1="66" x2="690" y2="66"/><line class="chart-grid" x1="45" y1="108" x2="690" y2="108"/><line class="chart-grid" x1="45" y1="150" x2="690" y2="150"/><line class="chart-grid" x1="45" y1="184" x2="690" y2="184"/>
+              <text class="chart-label" x="4" y="27">180</text><text class="chart-label" x="4" y="69">150</text><text class="chart-label" x="4" y="111">120</text><text class="chart-label" x="4" y="153">90</text><text class="chart-label" x="4" y="187">60</text>
+              <path d="M45 158 C74 150 78 142 101 148 S137 126 163 133 S196 119 222 128 S256 101 282 111 S317 95 342 105 S376 78 404 91 S436 71 460 83 S494 59 522 70 S550 47 577 63 S613 40 637 48 S665 28 690 33 L690 184 L45 184Z" fill="url(#areaBlue)"/>
+              <path d="M45 158 C74 150 78 142 101 148 S137 126 163 133 S196 119 222 128 S256 101 282 111 S317 95 342 105 S376 78 404 91 S436 71 460 83 S494 59 522 70 S550 47 577 63 S613 40 637 48 S665 28 690 33" fill="none" stroke="#416cf2" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M45 160 C69 164 84 154 107 159 S146 143 168 150 S204 139 225 146 S264 128 288 135 S326 118 349 124 S388 103 414 113 S450 93 472 103 S509 84 534 91 S571 76 593 85 S633 65 654 72 S675 59 690 62 L690 184 L45 184Z" fill="url(#areaGold)"/>
+              <path d="M45 160 C69 164 84 154 107 159 S146 143 168 150 S204 139 225 146 S264 128 288 135 S326 118 349 124 S388 103 414 113 S450 93 472 103 S509 84 534 91 S571 76 593 85 S633 65 654 72 S675 59 690 62" fill="none" stroke="#e5ad55" stroke-width="2.3" stroke-linecap="round"/>
+              <text class="chart-label" x="45" y="204">ENE</text><text class="chart-label" x="170" y="204">MAR</text><text class="chart-label" x="298" y="204">MAY</text><text class="chart-label" x="426" y="204">JUL</text><text class="chart-label" x="554" y="204">SEP</text><text class="chart-label" x="672" y="204">DIC</text>
+            </svg></div>
+          </article>
+          <article class="panel">
+            <div class="panel-head"><div><div class="panel-title">Activos seguidos</div><div class="panel-caption">Resumen de la selección</div></div><a href="#datos" class="view-all">Ver todos</a></div>
+            <div class="asset-row"><div class="asset-name-wrap"><div class="asset-logo">Au</div><div class="asset-name"><strong>Oro · SPDR Gold</strong><span>GLD · ETF</span></div></div><div class="asset-price"><strong>$218.42</strong><span>↗ 1.24%</span></div></div>
+            <div class="asset-row"><div class="asset-name-wrap"><div class="asset-logo blue">500</div><div class="asset-name"><strong>S&amp;P 500</strong><span>^GSPC · Índice</span></div></div><div class="asset-price"><strong>5,842.47</strong><span>↗ 0.68%</span></div></div>
+            <div class="asset-row"><div class="asset-name-wrap"><div class="asset-logo green">S</div><div class="asset-name"><strong>Solera Holdings</strong><span>SLH · Acción</span></div></div><div class="asset-price"><strong>$1,482.00</strong><span class="down">↘ 0.31%</span></div></div>
+            <div class="bottom-note" style="border-top:1px solid #f0f3f7"><span>Precios de ejemplo para la maqueta</span><span>—</span></div>
+          </article>
+        </section>
+        <section class="panel data-panel" id="datos">
+          <div class="panel-head"><div><div class="panel-title">Datos históricos recientes</div><div class="panel-caption">Vista previa de las columnas que se incluirán en la exportación</div></div><a href="#" class="view-all" id="see-all">Ver tabla completa&nbsp; →</a></div>
+          <div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Activo</th><th>Apertura</th><th>Máximo</th><th>Mínimo</th><th>Cierre</th><th>Volumen</th></tr></thead><tbody>
+            <tr><td>08 oct 2026</td><td><span class="asset-tag">GLD</span></td><td>216.80</td><td>219.14</td><td>215.92</td><td>218.42</td><td>4.82 M</td></tr>
+            <tr><td>07 oct 2026</td><td><span class="asset-tag" style="color:#9b6a12;background:#fff5e5">S&amp;P 500</span></td><td>5,801.24</td><td>5,856.18</td><td>5,790.61</td><td>5,842.47</td><td>2.94 B</td></tr>
+            <tr><td>06 oct 2026</td><td><span class="asset-tag">GLD</span></td><td>214.53</td><td>217.02</td><td>213.86</td><td>215.73</td><td>3.76 M</td></tr>
+          </tbody></table></div>
+          <div class="bottom-note"><span>Datos y cifras de esta pantalla son ilustrativos; la maqueta no está conectada a Yahoo Finance.</span><a href="#" id="export-bottom">Descargar CSV&nbsp; ↓</a></div>
+        </section>
+      </div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <script>
+    const toast = document.getElementById('toast');
+    let toastTimer;
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+    }
+    document.querySelectorAll('.chip').forEach((chip) => chip.addEventListener('click', () => {
+      chip.classList.toggle('selected');
+      chip.querySelector('.check').textContent = chip.classList.contains('selected') ? '✓' : '';
+      const count = document.querySelectorAll('.chip.selected').length;
+      document.getElementById('asset-count').textContent = String(count).padStart(2, '0');
+    }));
+    document.querySelectorAll('.periods button').forEach((button) => button.addEventListener('click', () => {
+      document.querySelector('.periods button.active')?.classList.remove('active');
+      button.classList.add('active');
+      showToast(`Periodo ${button.textContent}: control visual de la maqueta.`);
+    }));
+    document.querySelectorAll('.nav button').forEach((button) => button.addEventListener('click', () => {
+      document.querySelector('.nav button.active')?.classList.remove('active');
+      button.classList.add('active');
+      document.getElementById('crumb-current').textContent = button.dataset.view;
+      if (button.dataset.view !== 'Resumen') showToast(`${button.dataset.view}: sección representada en el diseño.`);
+    }));
+    document.getElementById('refresh').addEventListener('click', () => showToast('Maqueta visual: la conexión con el proceso Python se implementaría después.'));
+    document.getElementById('export-top').addEventListener('click', () => showToast('En la app funcional, aquí se exportarían los datos filtrados a CSV o Excel.'));
+    document.getElementById('export-bottom').addEventListener('click', (event) => { event.preventDefault(); showToast('La descarga CSV se conectará al flujo Python en una siguiente etapa.'); });
+    document.getElementById('see-all').addEventListener('click', (event) => { event.preventDefault(); showToast('La tabla completa es parte de la propuesta visual.'); });
+  </script>
+</body>
+</html>

@@ -1,0 +1,2068 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#050505">
+  <title>MarketLens — datos de mercado</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050505;
+      --panel: #0a0a0a;
+      --panel-raised: #101010;
+      --line: #393939;
+      --line-bright: #f0f0f0;
+      --ink: #f7f7f7;
+      --muted: #a4a4a4;
+      --quiet: #737373;
+      --positive: #d7ffe8;
+      --negative: #ffc9c9;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--bg); font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    .shell { max-width: 1440px; margin: auto; padding: 0 clamp(18px, 5vw, 72px) 56px; }
+    .topbar { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; min-height: 76px; margin: 0 calc(-1 * clamp(18px, 5vw, 72px)); padding: 12px clamp(18px, 5vw, 72px); border-bottom: 1px solid var(--line); background: #070707ed; backdrop-filter: blur(14px); }
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .hamburger { width: 42px; height: 42px; display: grid; place-content: center; gap: 5px; border: 1px solid var(--line); border-radius: 11px; color: white; background: #0c0c0c; }
+    .hamburger:hover { border-color: #aaa; background: #181818; }
+    .hamburger span { display: block; width: 18px; height: 2px; border-radius: 3px; background: currentColor; }
+    .top-plan { display: flex; align-items: center; gap: 9px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 11px; background: #0c0c0c; }
+    .top-plan-label { color: var(--muted); font-size: 10px; }
+    .top-plan select { min-height: 30px; border: 0; color: white; background: transparent; font-size: 11px; }
+    .topbar .button { min-height: 39px; }
+    .drawer-backdrop { position: fixed; inset: 0; z-index: 29; width: 100%; height: 100%; padding: 0; border: 0; background: #000a; opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+    .side-drawer { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(330px, 86vw); padding: 22px; border-right: 1px solid #555; background: #090909; box-shadow: 20px 0 70px #0009; overflow-y: auto; transform: translateX(-105%); transition: transform .24s ease; }
+    body.drawer-open { overflow: hidden; }
+    body.drawer-open .side-drawer { transform: translateX(0); }
+    body.drawer-open .drawer-backdrop { opacity: 1; pointer-events: auto; }
+    .drawer-head { position: sticky; top: -22px; display: flex; align-items: center; justify-content: space-between; margin: -22px -22px 25px; padding: 22px; border-bottom: 1px solid #333; background: #090909; }
+    .drawer-head strong { font-size: 13px; letter-spacing: .8px; }
+    .drawer-close { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 9px; color: white; background: #111; font-size: 18px; }
+    .drawer-caption { margin: 0 0 10px; color: var(--quiet); font-size: 9px; font-weight: 700; letter-spacing: 1.3px; text-transform: uppercase; }
+    .drawer-nav { display: grid; gap: 6px; }
+    .drawer-nav a { display: flex; align-items: center; gap: 11px; min-height: 45px; padding: 0 12px; border: 1px solid transparent; border-radius: 9px; color: #ddd; font-size: 12px; text-decoration: none; }
+    .drawer-nav a:hover, .drawer-nav a:focus-visible { border-color: #555; background: #161616; color: white; }
+    .drawer-icon { width: 20px; color: #aaa; text-align: center; font-size: 15px; }
+    .drawer-divider { height: 1px; margin: 18px 0; background: #303030; }
+    .drawer-plan { padding: 14px; border: 1px solid #444; border-radius: 12px; background: #111; }
+    .drawer-plan strong { font-size: 12px; }
+    .drawer-plan p { margin: 6px 0 11px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 720; letter-spacing: -.3px; }
+    .brand-icon { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--line-bright); border-radius: 12px; }
+    .brand-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    @keyframes logo-glow { 0%, 100% { opacity: .88; filter: drop-shadow(0 0 5px #fff2); } 50% { opacity: 1; filter: drop-shadow(0 0 11px #fff5); } }
+    .home-page { min-height: calc(100vh - 135px); display: grid; align-content: center; justify-items: center; padding: 46px 0 58px; text-align: center; }
+    .home-page .hero { display: flex; flex-direction: column-reverse; gap: 8px; padding: 0; }
+    .home-page .hero > div:first-child { max-width: 760px; }
+    .home-page h1 { margin-inline: auto; font-size: clamp(40px, 6vw, 66px); letter-spacing: -3px; }
+    .home-page .hero-copy { margin-inline: auto; }
+    .home-page .eyebrow { letter-spacing: 2px; }
+    .home-start { margin-top: 24px; min-height: 50px; padding-inline: 24px; font-size: 13px; }
+    .home-footnote { max-width: 590px; margin: 18px 0 0; color: var(--quiet); font-size: 10px; line-height: 1.6; }
+    .app-page { display: none; animation: page-in .22s ease-out; }
+    .app-page.is-active { display: block; }
+    .app-page.is-active.home-page { display: grid; }
+    @keyframes page-in { from { opacity: .75; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+    .page-heading { margin: 22px 0; }
+    .page-heading h1 { margin: 0; font-size: clamp(27px, 4vw, 40px); letter-spacing: -1.5px; }
+    .page-heading p { max-width: 780px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .page-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+    .page-toolbar .section-description { margin: 0; }
+    .page-link { color: #eee; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+    .line-chart-panel { margin: 18px 0; padding: 21px; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); }
+    .line-chart { display: block; width: 100%; height: clamp(270px, 38vw, 390px); margin-top: 12px; overflow: visible; }
+    .line-chart-grid { stroke: #2b2b2b; stroke-width: 1; }
+    .line-chart-axis { fill: #999; font-size: 10px; font-family: inherit; }
+    .line-chart-path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .line-chart-path.primary { stroke: #f3f3f3; }
+    .line-chart-path.secondary { stroke: #777; stroke-dasharray: 6 4; }
+    .line-chart-point { fill: white; stroke: #090909; stroke-width: 2; cursor: crosshair; }
+    .line-chart-hover { stroke: #aaa; stroke-width: 1; stroke-dasharray: 3 4; }
+    .chart-options { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; }
+    .chart-options label { color: var(--muted); font-size: 10px; }
+    .chart-tooltip { min-height: 18px; margin-top: 8px; color: #eee; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .comparison-legend { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 10px; color: var(--muted); font-size: 10px; }
+    .comparison-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .comparison-legend i { width: 12px; height: 3px; background: #eee; }
+    .comparison-legend i.secondary { background: #777; }
+    .home-guide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; max-width: 840px; margin: 34px auto 0; text-align: left; }
+    .home-guide article { padding: 15px; border: 1px solid #282828; border-radius: 12px; background: #0a0a0a; }
+    .home-guide strong { font-size: 11px; }
+    .home-guide span { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    .drawer-nav a[aria-current="page"] { border-color: #777; background: #171717; color: white; }
+    .section-stage { min-height: calc(100vh - 135px); }
+    .home-page { min-height: calc(100vh - 120px); display: grid; align-content: center; justify-items: center; padding: 34px 0 42px; text-align: center; }
+    .home-page .hero { display: flex; flex-direction: column-reverse; gap: 5px; padding: 0; }
+    .home-page .hero > div:first-child { max-width: 760px; }
+    .home-page h1 { margin-inline: auto; font-size: clamp(40px, 6vw, 68px); letter-spacing: -3px; }
+    .home-page .hero-copy { margin: 14px auto 0; }
+    .home-page .hero-mark { width: min(640px, 94vw); height: auto; aspect-ratio: 3 / 2; margin-bottom: 10px; transform: none; }
+    .home-page .hero-mark img { display: block; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; animation: logo-glow 9s ease-in-out infinite; }
+    .home-start { min-height: 50px; margin-top: 21px; padding-inline: 25px; font-size: 13px; }
+    .home-footnote { max-width: 590px; margin: 15px auto 0; color: var(--quiet); font-size: 10px; line-height: 1.6; }
+    .home-guide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; width: 100%; max-width: 850px; margin-top: 29px; text-align: left; }
+    .home-guide article { padding: 14px; border: 1px solid #282828; border-radius: 12px; background: #090909; }
+    .home-guide strong { font-size: 11px; }
+    .home-guide span { display: block; margin-top: 6px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+    .app-page { display: none; animation: page-in .18s ease-out; }
+    .app-page.is-active { display: block; }
+    .app-page.home-page.is-active { display: grid; }
+    @keyframes page-in { from { opacity: .8; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .page-heading { margin: 25px 0 20px; }
+    .page-heading h1 { margin: 0; font-size: clamp(28px, 4vw, 42px); letter-spacing: -1.5px; }
+    .page-heading p { max-width: 790px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+    .line-chart-panel { margin: 18px 0; padding: 21px; border: 1px solid var(--line); border-radius: 15px; background: var(--panel); }
+    .line-chart { display: block; width: 100%; height: clamp(270px, 38vw, 390px); margin-top: 12px; overflow: visible; }
+    .line-chart-grid { stroke: #2b2b2b; stroke-width: 1; }
+    .line-chart-path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+    .line-chart-path.primary { stroke: #f3f3f3; }
+    .line-chart-path.secondary { stroke: #858585; stroke-dasharray: 6 4; }
+    .line-chart-path.positive { stroke: #a9e3bf; }
+    .line-chart-path.negative { stroke: #e2a2a2; }
+    .line-chart-path.positive.secondary { stroke: #91c9a4; stroke-dasharray: 4 3; }
+    .line-chart-path.negative.secondary { stroke: #c78888; stroke-dasharray: 4 3; }
+    .line-chart-path.secondary.positive { stroke: #84bd98; }
+    .line-chart-path.secondary.negative { stroke: #be8585; }
+    .line-chart-axis { fill: #999; font-size: 10px; font-family: inherit; }
+    .line-chart-point { fill: white; stroke: #090909; stroke-width: 2; cursor: crosshair; }
+    .line-chart-hover { stroke: #999; stroke-width: 1; stroke-dasharray: 3 4; }
+    .chart-options { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
+    .chart-options label { color: var(--muted); font-size: 10px; }
+    .line-chart-tooltip { min-height: 18px; margin-top: 7px; color: #eee; font-size: 11px; font-variant-numeric: tabular-nums; }
+    .comparison-legend { display: flex; flex-wrap: wrap; gap: 11px; margin-top: 9px; color: var(--muted); font-size: 10px; }
+    .comparison-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .comparison-legend i { width: 12px; height: 3px; background: #eee; }
+    .comparison-legend i.secondary { background: #858585; }
+    .comparison-legend i.up { background: #a9e3bf; }
+    .comparison-legend i.down { background: #e2a2a2; }
+    .scenario-chart { width: 100%; height: 240px; margin-top: 12px; }
+    .scenario-band { fill: #bdbdbd; opacity: .18; }
+    .scenario-median-line { fill: none; stroke: #f0f0f0; stroke-width: 2.5; }
+    .scenario-point { fill: white; stroke: #111; stroke-width: 2; }
+    .scenario-zero { stroke: #777; stroke-dasharray: 4 4; }
+    .scenario-range-line { stroke: #aaa; stroke-width: 1; }
+    .scenario-label { fill: #aaa; font-size: 10px; font-family: inherit; }
+    .scenario-chart-note { margin: 5px 0 0; color: var(--quiet); font-size: 10px; }
+    .drawer-nav a[hidden] { display: none; }
+    .source-label, .eyebrow { color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: 1.5px; text-transform: uppercase; }
+    .source-label { display: inline-flex; gap: 9px; align-items: center; letter-spacing: .8px; text-transform: none; }
+    .source-dot { width: 7px; height: 7px; border-radius: 50%; background: #e8e8e8; box-shadow: 0 0 13px #fff9; }
+    .hero { display: grid; grid-template-columns: minmax(0, 1fr) 190px; align-items: center; gap: 28px; padding: 64px 0 48px; }
+    .eyebrow { margin-bottom: 15px; }
+    h1 { max-width: 760px; margin: 0; font-size: clamp(42px, 7vw, 78px); line-height: .98; letter-spacing: -5px; font-weight: 650; }
+    .hero-copy { max-width: 550px; margin: 21px 0 0; color: var(--muted); font-size: 15px; line-height: 1.7; }
+    .guide { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 0 0 25px; }
+    .guide-step { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #090909; }
+    .guide-step strong { display: block; color: #fff; font-size: 12px; }
+    .guide-step span { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+    .guide-number { display: inline-grid !important; place-items: center; width: 21px; height: 21px; margin: 0 7px 0 0 !important; border: 1px solid #888; border-radius: 50%; color: #fff !important; font-size: 10px !important; }
+    .hero-mark { width: 174px; height: 174px; justify-self: center; animation: levitate 5s ease-in-out infinite; }
+    .hero-mark svg { width: 100%; height: 100%; overflow: visible; }
+    .orbit { transform-origin: 100px 100px; animation: orbit 18s linear infinite; }
+    .signal { stroke-dasharray: 8 10; animation: dash 2.8s linear infinite; }
+    @keyframes levitate { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-11px) rotate(2deg); } }
+    @keyframes orbit { to { transform: rotate(360deg); } }
+    @keyframes dash { to { stroke-dashoffset: -36; } }
+    .workspace { border: 1px solid var(--line-bright); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+    .section-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; padding: 25px 27px 19px; }
+    .section-head h2, .chart-title { margin: 0; font-size: 18px; letter-spacing: -.4px; font-weight: 620; }
+    .section-head p, .chart-subtitle { margin: 7px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .filter-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 24px; padding: 0 27px 25px; }
+    .field-label { display: block; margin-bottom: 11px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+    .asset-list { display: flex; flex-wrap: wrap; gap: 9px; }
+    .asset-option { position: relative; }
+    .asset-option input { position: absolute; opacity: 0; pointer-events: none; }
+    .asset-option span { min-height: 42px; display: inline-flex; align-items: center; gap: 9px; padding: 0 13px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: #090909; font-size: 12px; transition: .18s ease; cursor: pointer; }
+    .asset-option span::before { content: ''; width: 13px; height: 13px; border: 1px solid #777; border-radius: 4px; }
+    .asset-option input:checked + span { border-color: var(--line-bright); color: var(--ink); background: #161616; }
+    .asset-option input:checked + span::before { background: #f2f2f2; border-color: #f2f2f2; box-shadow: inset 0 0 0 3px #111; }
+    .asset-option input:focus-visible + span { outline: 2px solid white; outline-offset: 3px; }
+    .date-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .date-input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); background: #090909; font-size: 12px; }
+    .actions { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 17px 27px; border-top: 1px solid var(--line); background: #080808; }
+    .hint { margin: 0; color: var(--quiet); font-size: 11px; line-height: 1.5; }
+    .button-row { display: flex; gap: 9px; }
+    .button { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 0 16px; border: 1px solid var(--line-bright); border-radius: 10px; color: var(--bg); background: var(--ink); font-size: 12px; font-weight: 700; transition: .18s; text-decoration: none; white-space: nowrap; }
+    .button:hover { color: white; background: #171717; }
+    .button.secondary { color: var(--ink); background: transparent; }
+    .button.secondary:hover { background: #171717; }
+    .button:disabled { cursor: wait; opacity: .55; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+    .metric { min-height: 114px; padding: 19px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .metric-label { color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: 1px; text-transform: uppercase; }
+    .metric-value { margin-top: 14px; font-size: 27px; font-weight: 650; letter-spacing: -1px; }
+    .metric-note { margin-top: 5px; color: var(--quiet); font-size: 10px; }
+    .plain-summary { margin: 18px 0; padding: 23px; border: 1px solid var(--line-bright); border-radius: 16px; background: #0c0c0c; }
+    .plain-summary h2 { margin: 0; font-size: 18px; }
+    .plain-summary > p { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+    .plain-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 17px; }
+    .plain-card { padding: 15px; border: 1px solid #343434; border-radius: 11px; background: #080808; }
+    .plain-card strong { display: block; color: white; font-size: 20px; font-variant-numeric: tabular-nums; }
+    .plain-card span { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .plain-takeaway { margin-top: 14px !important; padding-top: 13px; border-top: 1px solid #333; color: #eee !important; }
+    .help-details { margin-top: 15px; border-top: 1px solid #303030; }
+    .help-details summary { padding: 13px 0 2px; color: #eee; cursor: pointer; font-size: 11px; font-weight: 650; }
+    .help-content { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding-top: 12px; }
+    .help-item { color: var(--muted); font-size: 11px; line-height: 1.6; }
+    .help-item strong { color: #eee; }
+    .next-link { display: inline-flex; margin-top: 12px; color: #fff; font-size: 11px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+    .plan-status { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 18px 0; padding: 17px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .plan-status strong { font-size: 13px; }
+    .plan-status span { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .demo-picker { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid #777; border-radius: 9px; color: #eee; background: #111; font-size: 10px; }
+    .demo-picker label { color: var(--muted); }
+    .demo-picker select { min-height: 34px; padding: 0 9px; border: 1px solid #777; border-radius: 7px; color: white; background: #080808; }
+    .demo-banner { margin: 14px 0 0; padding: 11px 13px; border: 1px dashed #888; border-radius: 9px; color: #ddd; background: #111; font-size: 10px; line-height: 1.5; }
+    .plan-card.preview-active { outline: 1px solid #fff; background: #171717; box-shadow: 0 0 0 2px #ffffff18; }
+    .plan-card.preview-active .plan-name::after { content: ' · VISTA ACTIVA'; color: white; }
+    .subscription-section, .advanced-section { margin: 24px 0; padding: 25px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+    .subscription-section h2, .advanced-section h2 { margin: 0; font-size: 19px; letter-spacing: -.5px; }
+    .section-description { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .plain-intro { max-width: 800px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .term { color: white; text-decoration: underline dotted #777; text-underline-offset: 3px; cursor: help; }
+    .email-row { display: flex; align-items: end; gap: 12px; max-width: 720px; margin: 21px 0; }
+    .email-row label { flex: 1; }
+    .plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 17px; }
+    .plan-card { display: flex; flex-direction: column; min-height: 205px; padding: 18px; border: 1px solid var(--line); border-radius: 13px; background: #080808; }
+    .plan-card.featured { border-color: var(--line-bright); }
+    .plan-name { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; }
+    .plan-price { margin-top: 13px; font-size: 26px; font-weight: 650; letter-spacing: -1px; }
+    .plan-price small { color: var(--muted); font-size: 10px; font-weight: 450; letter-spacing: 0; }
+    .plan-limit { margin: 9px 0 17px; color: var(--muted); font-size: 11px; }
+    .plan-card .button { width: 100%; margin-top: auto; }
+    .plan-card .button:disabled { color: var(--quiet); background: #141414; border-color: var(--line); }
+    .billing-note { margin: 17px 0 0; color: var(--quiet); font-size: 10px; line-height: 1.6; }
+    .returns-table { width: 100%; min-width: 580px; margin-top: 18px; border-collapse: collapse; }
+    .returns-table th, .returns-table td { text-align: left; padding: 13px 15px; border-bottom: 1px solid #242424; font-size: 11px; }
+    .returns-table th { color: var(--muted); font-size: 9px; letter-spacing: .8px; text-transform: uppercase; }
+    .full-metrics-table { min-width: 1900px; }
+    .full-metrics-table th { white-space: normal; min-width: 100px; }
+    .metric-value-cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .risk-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+    .risk-chart-card { padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: #080808; }
+    .risk-chart-title { margin: 0; color: #eee; font-size: 12px; font-weight: 650; }
+    .risk-chart { width: 100%; height: 170px; margin-top: 12px; }
+    .risk-bar-track { stroke: #383838; stroke-width: 7; stroke-linecap: round; }
+    .risk-bar-value { stroke: #eee; stroke-width: 7; stroke-linecap: round; }
+    .risk-zero { stroke: #888; stroke-dasharray: 4 4; }
+    .risk-chart-label { fill: #aaa; font-size: 10px; font-family: inherit; }
+    .locked-metrics { margin-top: 18px; padding: 22px; border: 1px dashed #555; border-radius: 12px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .plan-alert { margin-top: 12px; color: var(--muted); font-size: 11px; }
+    .chart-control { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 10px; white-space: nowrap; }
+    .chart-select { max-width: 180px; min-height: 34px; padding: 0 9px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: #090909; font-size: 11px; }
+    .candle-up { fill: #f0f0f0; stroke: #f0f0f0; }
+    .candle-down { fill: #555; stroke: #c5c5c5; }
+    .candle-wick { stroke-width: 1.2; }
+    .pattern-boundary { stroke: #c9c9c9; stroke-width: 1.1; stroke-dasharray: 6 5; }
+    .pattern-label { fill: #ddd; font-size: 10px; font-family: inherit; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 12px; color: var(--muted); font-size: 10px; }
+    .legend-key { display: inline-flex; align-items: center; gap: 6px; }
+    .legend-swatch { display: inline-block; width: 10px; height: 10px; border: 1px solid #eee; background: #eee; }
+    .legend-swatch.down { border-color: #aaa; background: #555; }
+    .legend-swatch.volume { width: 7px; height: 10px; border: 0; background: #555; }
+    .price-axis-label, .date-axis-label { fill: #969696; font-size: 10px; font-family: inherit; }
+    .volume-bar { fill: #626262; opacity: .8; }
+    .scenario-charts { display: grid; gap: 12px; margin-top: 17px; }
+    .scenario-chart-card { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #080808; }
+    .scenario-chart-title { margin: 0; color: #eee; font-size: 12px; font-weight: 650; }
+    .scenario-chart-note { margin: 5px 0 0; color: var(--quiet); font-size: 10px; }
+    .scenario-chart { width: 100%; height: 155px; margin-top: 9px; }
+    .scenario-axis { stroke: #414141; stroke-width: 1; }
+    .scenario-zero { stroke: #bdbdbd; stroke-width: 1; stroke-dasharray: 4 4; }
+    .scenario-range { stroke: #b5b5b5; stroke-width: 5; stroke-linecap: round; }
+    .scenario-median { fill: white; stroke: #111; stroke-width: 2; }
+    .scenario-label { fill: #aaa; font-size: 10px; font-family: inherit; }
+    .chart-panel { margin-bottom: 18px; padding: 23px 25px 17px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+    .chart-head { display: flex; justify-content: space-between; gap: 14px; }
+    .chart-title { font-size: 14px; }
+    .chart-subtitle { font-size: 11px; }
+    .chart { display: block; width: 100%; height: clamp(250px, 36vw, 360px); margin-top: 12px; overflow: visible; }
+    .chart-grid { stroke: #303030; stroke-width: 1; }
+    .chart-axis { stroke: #555; stroke-width: 1; }
+    .chart-line { fill: none; stroke: #f3f3f3; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+    .chart-area { fill: url(#chart-fill); }
+    .table-panel { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); overflow: hidden; }
+    .table-panel .section-head { align-items: center; padding-bottom: 18px; }
+    .history-actions { display: flex; align-items: center; gap: 12px; }
+    .history-actions .button { min-height: 36px; }
+    .table-meta { color: var(--quiet); font-size: 11px; }
+    .table-wrap { overflow: auto; max-height: 540px; }
+    table { width: 100%; min-width: 700px; border-collapse: collapse; }
+    th { position: sticky; top: 0; z-index: 1; padding: 12px 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--muted); background: #101010; text-align: left; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; }
+    td { padding: 13px 18px; border-bottom: 1px solid #242424; color: #dedede; font-size: 12px; font-variant-numeric: tabular-nums; }
+    td:first-child { color: #fff; font-weight: 600; }
+    .empty-state { padding: 54px 24px; color: var(--muted); text-align: center; font-size: 13px; line-height: 1.7; }
+    .status { min-height: 20px; color: var(--muted); font-size: 12px; }
+    .status.error { color: var(--negative); }
+    .status.success { color: var(--positive); }
+    .footer { display: flex; justify-content: space-between; gap: 20px; padding-top: 20px; color: var(--quiet); font-size: 10px; line-height: 1.6; }
+    @media (max-width: 780px) {
+      .shell { padding-top: 0; }
+      .topbar { min-height: 66px; }
+      .hero { grid-template-columns: 1fr 110px; gap: 8px; padding: 47px 0 32px; }
+      .hero-mark { width: 110px; height: 110px; }
+      h1 { letter-spacing: -3px; }
+      .filter-grid { grid-template-columns: 1fr; gap: 20px; }
+      .metrics { grid-template-columns: 1fr; gap: 9px; }
+      .metric { min-height: 96px; }
+      .metric-value { margin-top: 9px; }
+      .actions { align-items: flex-start; flex-direction: column; }
+      .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .chart-head { flex-direction: column; }
+      .risk-charts { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 500px) {
+      .topbar { min-height: 60px; padding-top: 9px; padding-bottom: 9px; }
+      .topbar-left, .topbar-right { gap: 7px; }
+      .brand { gap: 7px; font-size: 11px; }
+      .brand-icon { width: 32px; height: 32px; }
+      .hamburger { width: 36px; height: 36px; }
+      .top-plan-label { display: none; }
+      .top-plan { padding: 3px 6px; }
+      .topbar .button { min-height: 35px; padding: 0 9px; font-size: 10px; }
+      .guide, .plain-cards { grid-template-columns: 1fr; }
+      .source-label { display: none; }
+      .hero { grid-template-columns: 1fr; }
+      .home-page .hero-mark { width: min(520px, 100%); }
+      h1 { font-size: 52px; }
+      .section-head, .filter-grid, .actions { padding-left: 17px; padding-right: 17px; }
+      .button-row { width: 100%; }
+      .button-row .button { flex: 1; padding: 0 10px; }
+      .history-actions { align-items: flex-start; flex-direction: column; }
+      .subscription-section, .advanced-section { padding: 18px; }
+      .plans { grid-template-columns: 1fr; }
+      .email-row { align-items: stretch; flex-direction: column; }
+      .plan-status { align-items: flex-start; flex-direction: column; }
+      .footer { flex-direction: column; gap: 5px; }
+    }
+
+    /* El hero usa GIF prerenderizado a 0.5x; sin giro CSS adicional. */
+    .inline-report { margin: 18px 0 26px; border: 1px solid #666; border-radius: 16px; background:#0e0e0e; overflow:hidden; }
+    .inline-report[hidden] { display:none; }
+    .inline-report-header { padding: 13px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-bottom:1px solid #444; }
+    .inline-report-header h3 { font-size:15px; margin:0; }
+    .inline-report-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .inline-report-actions button { padding:9px 13px; border:1px solid #888; border-radius:8px; background:#1a1a1a; color:#fff; cursor:pointer; }
+    .inline-report iframe { display:block; border:0; width:100%; min-height:780px; background:#fff; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+    .report-launch { display:flex; align-items:center; justify-content:space-between; gap:18px; margin:0 0 20px; padding:20px 24px; border:1px solid #666; border-radius:15px; background:linear-gradient(135deg,#161616,#090909); }
+    .report-launch h2 { font-size:16px; margin:0 0 5px; }
+    .report-launch p { color:var(--muted); font-size:12px; line-height:1.6; margin:0; max-width:680px; }
+    .report-launch .report-actions { display:flex; flex-direction:column; align-items:flex-end; gap:5px; flex-shrink:0; }
+    .report-launch .report-actions a { font-size:12px; }
+    .report-launch .report-actions small { font-size:10px; color:var(--muted); }
+    .report-launch a[aria-disabled="true"] { opacity:.4; cursor:not-allowed; }
+    .report-launch .status { flex-basis:100%; }
+    @media (max-width:700px) { .report-launch { flex-direction:column; align-items:stretch; } .report-launch .report-actions { align-items:stretch; } }
+
+    /* Búsqueda y ranking de activos: mantiene la identidad negra de MarketLens. */
+    .discover-tools { margin-top:18px; position:relative; max-width:620px; }
+    .discover-tools label { display:block; color:#b5c0cf; font-size:11px; font-weight:700; letter-spacing:.8px; text-transform:uppercase; margin-bottom:8px; }
+    .discover-input { width:100%; min-height:46px; border:1px solid #555; border-radius:12px; background:#101010; color:#f8f8f8; padding:11px 14px; font:inherit; }
+    .discover-input:focus { outline:2px solid #83a6fb; outline-offset:2px; }
+    .discover-results { margin:6px 0 0; display:grid; gap:4px; }
+    .discover-result { width:100%; display:flex; justify-content:space-between; align-items:center; gap:12px; text-align:left; padding:11px 13px; background:#151515; border:1px solid #383838; border-radius:9px; color:#fff; font:inherit; cursor:pointer; }
+    .discover-result:hover, .discover-result:focus-visible { border-color:#b6ccff; background:#1e1e1e; }
+    .discover-result small { display:block; color:#a6a6a6; margin-top:3px; font-size:11px; }
+    .discover-result em { font-style:normal; color:#b9d1ff; font-size:12px; white-space:nowrap; }
+    .discover-note { display:block; color:#929292; font-size:11px; line-height:1.6; margin-top:8px; }
+    .discover-status { min-height:20px; margin-top:7px; color:#d5e4ff; font-size:12px; }
+    .movers-panel { margin:22px 0; padding:25px 28px; border:1px solid #353535; border-radius:18px; background:#0d0d0d; }
+    .movers-head { display:flex; justify-content:space-between; gap:12px; align-items:start; flex-wrap:wrap; }
+    .movers-head h2 { font-size:20px; margin:0 0 8px; color:#fff; }
+    .movers-head p { margin:0; max-width:580px; font-size:12px; color:#aaa; line-height:1.6; }
+    .movers-head select { background:#141414; color:white; border:1px solid #555; padding:10px; border-radius:10px; }
+    .movers-list { display:grid; gap:8px; margin-top:20px; grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .mover-item { background:#121212; border:1px solid #353535; color:#eee; border-radius:12px; padding:13px; text-align:left; cursor:pointer; display:flex; justify-content:space-between; gap:10px; align-items:center; font:inherit; }
+    .mover-item:hover, .mover-item:focus-visible { border-color:#b6ccff; }
+    .mover-item strong { display:block; font-size:14px; }
+    .mover-item small { display:block; color:#999; font-size:11px; margin-top:3px; line-height:1.4; }
+    .mover-values { display:flex; flex-direction:column; text-align:right; flex-shrink:0; }\n    .mover-item .return { font-size:15px; white-space:nowrap; font-weight:700; }
+    .mover-item .return.positive { color:#7bd9b0; }
+    .mover-item .return.negative { color:#ff9b9b; }
+    .movers-meta { color:#999; font-size:11px; line-height:1.6; margin:14px 0 0; }
+    @media (max-width:850px) { .movers-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:560px) { .movers-list { grid-template-columns:1fr; } .movers-panel { padding:20px 16px; } }
+    /* Explorar catálogo editorial de activos: no incluye cotizaciones simuladas. */
+    .featured-panel { margin:22px 0; padding:25px 28px; border:1px solid #383838; border-radius:18px; background:#0d0d0d; }
+    .featured-panel .featured-head { display:flex; gap:14px; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; }
+    .featured-panel h2 { margin:0 0 8px; font-size:20px; }
+    .featured-panel p { margin:0; max-width:620px; color:#aaa; line-height:1.6; font-size:12px; }
+    .featured-panel select { background:#141414; color:white; border:1px solid #555; padding:10px; border-radius:10px; min-width:210px; max-width:100%; }
+    .featured-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:18px; }
+    .featured-item { min-width:0; display:flex; flex-direction:column; gap:5px; text-align:left; border:1px solid #383838; border-radius:11px; padding:13px; background:#121212; color:white; cursor:pointer; font:inherit; }
+    .featured-item:hover,.featured-item:focus-visible { border-color:#b6ccff; background:#1c1c1c; }
+    .featured-item strong { font-size:13px; }
+    .featured-item span { color:#a7a7a7; font-size:11px; overflow-wrap:anywhere; }
+    .featured-footer { margin-top:13px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:9px; }
+    .featured-footer .hint { font-size:11px; color:#949494; }
+    .featured-more { border:1px solid #bbb; border-radius:9px; background:#191919; color:white; padding:10px 13px; font-size:12px; }
+    .featured-more[hidden] { display:none; }
+    @media(max-width:850px) { .featured-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:560px) { .featured-list { grid-template-columns:1fr; } .featured-panel {padding:20px 16px;} }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="hamburger" id="menu-open" type="button" aria-label="Abrir menú de navegación" aria-expanded="false" aria-controls="side-drawer"><span></span><span></span><span></span></button>
+        <a class="brand" href="#inicio" data-page="home" aria-label="MarketLens, ir al inicio" style="color:inherit;text-decoration:none">
+        <span class="brand-icon" aria-hidden="true"><img src="/marketlens-orbital-logo.png" alt=""></span>
+        <span>MARKETLENS</span>
+        </a>
+      </div>
+      <div class="topbar-right">
+        <span class="source-label"><i class="source-dot"></i><span id="source-name">Yahoo Finance · datos históricos</span></span>
+        <div class="top-plan" id="top-demo-plan" hidden><label class="top-plan-label" for="demo-plan-select">Vista previa de plan</label><select id="demo-plan-select" aria-label="Cambiar vista previa del plan"><option value="free">Gratis</option><option value="basic">Básico</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></div>
+        <a class="button" href="#planes" data-page="plans" id="top-plans-button">Ver planes</a>
+      </div>
+    </header>
+
+    <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="Cerrar menú"></button>
+    <aside class="side-drawer" id="side-drawer" aria-label="Menú principal" aria-hidden="true">
+      <div class="drawer-head"><strong>MARKETLENS</strong><button class="drawer-close" id="menu-close" type="button" aria-label="Cerrar menú">×</button></div>
+      <p class="drawer-caption">Ir a una sección</p>
+      <nav class="drawer-nav">
+        <a href="#inicio" data-page="home"><span class="drawer-icon">⌂</span>Inicio</a>
+        <a href="#explorar" data-page="explore"><span class="drawer-icon">⌕</span>Explorar el mercado</a>
+        <a href="#analisis" data-page="analysis"><span class="drawer-icon">▤</span>Mi análisis</a>
+        <a href="#graficas" data-page="charts"><span class="drawer-icon">▥</span>Gráficas</a>
+        <a href="#historicos" data-page="history"><span class="drawer-icon">▦</span>Datos históricos</a>
+        <a href="#planes" data-page="plans"><span class="drawer-icon">＋</span>Planes y precios</a>
+      </nav>
+      <div class="drawer-divider"></div>
+      <div class="drawer-plan"><strong id="drawer-plan-name">Plan Gratis</strong><p id="drawer-plan-copy">Consulta los datos y descarga hasta 5 archivos al mes.</p><a class="button secondary" href="#planes" data-page="plans" id="drawer-change-plan">Ver opciones de suscripción</a></div>
+    </aside>
+
+    <section class="app-page home-page is-active" id="page-home" data-page-section="home" aria-labelledby="page-title">
+      <div class="hero-mark" aria-label="Logo de MarketLens" role="img">
+        <img src="/marketlens-hero-orbit-rotate.gif" alt="Emblema holográfico orbital animado de MarketLens" fetchpriority="high" decoding="async">
+      </div>
+      <div>
+        <div class="eyebrow">WEALTHTECH · MARKET DATA</div>
+        <h1 id="page-title">Mira el mercado.<br>Con tus datos.</h1>
+        <p class="hero-copy">Consulta precios históricos reales, entiende cómo se movió un activo y explora sus datos a tu ritmo.</p>
+      </div>
+      <button class="button home-start" type="button" data-page="explore">Comenzar a explorar <span aria-hidden="true">→</span></button>
+      <p class="home-footnote">La información describe el pasado. No es una predicción ni una recomendación de inversión.</p>
+      <div class="home-guide" aria-label="Cómo empezar">
+        <article><strong>1 · Elige un activo</strong><span>Busca acciones, ETF e índices por nombre o símbolo.</span></article>
+        <article><strong>2 · Selecciona las fechas</strong><span>Consulta un periodo histórico.</span></article>
+        <article><strong>3 · Entiende los resultados</strong><span>Empieza con el resumen sencillo y explora más cuando quieras.</span></article>
+      </div>
+    </section>
+
+    <section class="app-page" id="page-explore" data-page-section="explore" aria-labelledby="explore-heading">
+    <div class="page-heading"><div class="eyebrow">PASO 1 · SELECCIÓN</div><h1 id="explore-heading">Explorar el mercado</h1><p>Elige activos y fechas para consultar sus precios históricos. Puedes volver a esta sección sin perder los filtros.</p></div>
+    <section class="workspace" aria-labelledby="query-title">
+      <div class="section-head">
+        <div><h2 id="query-title">1. Elige tus datos</h2><p>Busca y compara acciones, fondos cotizados (ETF) e índices. Explora los destacados para descubrir más opciones.</p></div>
+      </div>
+      <form id="query-form">
+        <div class="filter-grid">
+          <fieldset style="margin:0;padding:0;border:0">
+            <legend class="field-label">¿Qué quieres consultar?</legend>
+            <div class="asset-list" id="asset-list"><span class="hint">Cargando activos…</span></div>
+            <div class="discover-tools">
+              <label for="asset-search">Buscar otros activos</label>
+              <input id="asset-search" class="discover-input" type="search" autocomplete="off" placeholder="Ej. Apple, NVIDIA, Walmart de México o AAPL" aria-describedby="asset-search-help" aria-controls="asset-search-results">
+              <span id="asset-search-help" class="discover-note">Busca por nombre o símbolo. El buscador consulta más símbolos que los destacados. Selecciona hasta cinco activos; el informe compara de dos a tres.</span>
+              <div id="asset-search-status" class="discover-status" role="status" aria-live="polite"></div>
+              <div id="asset-search-results" class="discover-results" role="group" aria-label="Coincidencias de activos"></div>
+            </div>
+          </fieldset>
+          <div>
+            <span class="field-label">¿De qué periodo?</span>
+            <div class="date-fields">
+              <label><span class="field-label" style="font-size:9px;letter-spacing:.7px">Desde</span><input class="date-input" id="start-date" type="date" required></label>
+              <label><span class="field-label" style="font-size:9px;letter-spacing:.7px">Hasta</span><input class="date-input" id="end-date" type="date" required></label>
+            </div>
+          </div>
+        </div>
+        <div class="actions">
+          <p class="hint">Historial de mercado proporcionado por Yahoo Finance; puede tener retrasos y no es una cotización en tiempo real.</p>
+          <div class="button-row">
+            <button class="button secondary" id="refresh-button" type="submit">Mostrar mi análisis <span aria-hidden="true">↗</span></button>
+          </div>
+          <div id="status" class="status" role="status" aria-live="polite"></div>
+        </div>
+      </form>
+    </section>
+
+    <section class="featured-panel" aria-labelledby="featured-heading">
+      <div class="featured-head">
+        <div>
+          <h2 id="featured-heading">Descubre activos destacados</h2>
+          <p>Explora acciones, ETF e índices por categoría. Son ejemplos para empezar, no recomendaciones ni un ranking de rendimientos. Para buscar otros, utiliza el buscador de arriba.</p>
+        </div>
+        <label>
+          <span class="field-label">Tipo de activo</span>
+          <select id="featured-category" aria-label="Categoría de activos destacados">
+            <option value="all">Todos los destacados</option>
+            <option value="usa">Acciones de EE. UU.</option>
+            <option value="internacional">Internacionales</option>
+            <option value="mexico">Bolsa de México</option>
+            <option value="etf">ETF</option>
+            <option value="indices">Índices</option>
+          </select>
+        </label>
+      </div>
+      <div id="featured-list" class="featured-list" aria-live="polite"><p class="hint">Cargando activos destacados…</p></div>
+      <div class="featured-footer">
+        <span id="featured-meta" class="hint">Los precios y la disponibilidad se verifican al consultar cada activo.</span>
+        <button id="featured-more" class="featured-more" type="button" hidden>Ver más activos</button>
+      </div>
+    </section>
+
+    <section class="movers-panel" aria-labelledby="movers-heading">
+      <div class="movers-head">
+        <div>
+          <h2 id="movers-heading">Trending del mercado</h2>
+          <p>Consulta hasta 30 acciones de EE. UU. que están concentrando operaciones y cuáles registran las mayores subidas o caídas de la sesión. Selecciona cualquiera para analizarla.</p>
+        </div>
+        <label><span class="field-label">Explorar movimientos</span>
+          <select id="movers-category" aria-label="Tipo de movimiento del mercado">
+            <option value="active" selected>Más negociadas</option>
+            <option value="gainers">Mayores subidas</option>
+            <option value="losers">Mayores caídas</option>
+          </select>
+        </label>
+      </div>
+      <div id="movers-list" class="movers-list" aria-live="polite"><p class="hint">Consultando mercado…</p></div>
+      <p id="movers-meta" class="movers-meta">Ranking dinámico del proveedor con filtros de liquidez y capitalización. Mercado de EE. UU.; puede haber retraso y no representa todas las bolsas del mundo.</p>
+    </section>
+
+    <div class="metrics" aria-label="Resumen de la consulta">
+      <article class="metric"><div class="metric-label">Activos con datos</div><div class="metric-value" id="asset-count">—</div><div class="metric-note">En la consulta actual</div></article>
+      <article class="metric"><div class="metric-label">Observaciones</div><div class="metric-value" id="row-count">—</div><div class="metric-note">Filas históricas encontradas</div></article>
+      <article class="metric"><div class="metric-label">Datos consultados</div><div class="metric-value" id="updated-at" style="font-size:19px">—</div><div class="metric-note">Hora local de la consulta</div></article>
+    </div>
+    </section>
+
+    <section class="app-page" id="page-analysis" data-page-section="analysis" aria-labelledby="analysis-heading">
+    <div class="page-heading"><div class="eyebrow">PASO 2 · RESULTADOS</div><h1 id="analysis-heading">Mi análisis</h1><p>Primero encontrarás un resumen en palabras sencillas. Las métricas completas quedan disponibles debajo según tu plan.</p></div>
+    <section class="report-launch" aria-labelledby="report-heading">
+      <div>
+        <h2 id="report-heading">Nuevo · Informe comparativo descargable</h2>
+        <p>Selecciona 2 o 3 activos en Explorar, consulta los datos y genera un informe con rendimientos, riesgos y una gráfica comparable. Se muestra aquí mismo para imprimirlo o guardarlo como PDF. Versión experimental, sin costo ni cargos.</p>
+      </div>
+      <div class="report-actions">
+        <a class="button secondary" id="report-button" href="#" aria-disabled="true">Generar informe ↓</a>
+        <small>2–3 activos · Datos históricos</small>
+        <span id="report-status" class="status" role="status" aria-live="polite"></span>
+      </div>
+    </section>
+    <section class="inline-report" id="inline-report" hidden aria-label="Informe comparativo integrado">
+      <div class="inline-report-header">
+        <h3>Informe comparativo · MarketLens</h3>
+        <div class="inline-report-actions">
+          <button id="inline-report-print" type="button">Imprimir / Guardar PDF</button>
+          <button id="inline-report-close" type="button">Cerrar informe</button>
+        </div>
+      </div>
+      <iframe id="inline-report-frame" title="Informe comparativo de MarketLens" loading="eager"></iframe>
+    </section>
+    <section class="plain-summary" id="simple-summary" aria-labelledby="simple-summary-heading">
+      <h2 id="simple-summary-heading">2. Tu resumen, en palabras sencillas</h2>
+      <p id="summary-period">Primero elige los datos y presiona “Mostrar mi análisis”. Aquí te explicaremos qué ocurrió durante ese periodo.</p>
+      <div class="plain-cards">
+        <article class="plain-card"><strong id="summary-return">—</strong><span id="summary-return-copy">Cambio aproximado del precio durante el periodo elegido.</span></article>
+        <article class="plain-card"><strong id="summary-risk">—</strong><span id="summary-risk-copy">Cuánto varió el precio habitualmente; no indica si subirá o bajará.</span></article>
+        <article class="plain-card"><strong id="summary-benchmark">—</strong><span id="summary-benchmark-copy">Comparación con el S&amp;P 500, cuando hay datos suficientes.</span></article>
+      </div>
+      <p class="plain-takeaway" id="summary-takeaway">Las cifras describen el pasado. No predicen el resultado futuro ni indican qué deberías comprar o vender.</p>
+      <details class="help-details">
+        <summary>¿Qué significan estas palabras?</summary>
+        <div class="help-content">
+          <div class="help-item"><strong>Rendimiento:</strong> cuánto cambió el valor entre el inicio y el final del periodo. No incluye tus impuestos ni comisiones.</div>
+          <div class="help-item"><strong>Volatilidad:</strong> qué tanto subió y bajó el precio. Más volatilidad significa movimientos más amplios, no necesariamente pérdidas.</div>
+          <div class="help-item"><strong>Máxima caída:</strong> la mayor bajada desde un punto alto hasta el siguiente punto bajo dentro del periodo.</div>
+          <div class="help-item"><strong>Escenarios históricos:</strong> muestran rangos que ocurrieron en periodos pasados parecidos; no dicen qué ocurrirá ahora.</div>
+        </div>
+      </details>
+      <button class="next-link page-link-button" type="button" data-page="charts">Ver las gráficas →</button>
+    </section>
+
+    <section class="chart-panel" aria-labelledby="chart-heading">
+      <div class="chart-head"><div><h2 class="chart-title" id="chart-heading">Velas japonesas</h2><p class="chart-subtitle" id="chart-caption">Cada vela resume el movimiento del precio en un día de mercado.</p><p class="chart-subtitle">El cuerpo muestra apertura y cierre. Las mechas muestran el precio más alto y más bajo del día.</p></div><div class="chart-control"><label for="chart-asset">Mostrar</label><select class="chart-select" id="chart-asset" aria-label="Elige qué activo mostrar en la gráfica"></select><span class="table-meta" id="chart-range"></span></div></div>
+      <div class="chart-legend" aria-label="Cómo leer la gráfica"><span class="legend-key"><i class="legend-swatch"></i> Cerró más alto que abrió</span><span class="legend-key"><i class="legend-swatch down"></i> Cerró más bajo que abrió</span><span class="legend-key"><i class="legend-swatch volume"></i> Volumen negociado</span></div>
+      <svg class="chart" id="price-chart" viewBox="0 0 1000 340" preserveAspectRatio="none" role="img" aria-label="Gráfico financiero de velas japonesas con volumen"><g id="price-grid"></g><g id="price-axis"></g><g id="candle-layer"></g><g id="volume-layer"></g><g id="pattern-layer"></g><g id="date-axis"></g></svg>
+      <p class="plan-alert">El volumen muestra cuántas unidades se negociaron; no indica por sí solo si el precio subirá o bajará.</p>
+    </section>
+
+    <section class="plan-status" aria-live="polite">
+      <div><strong id="current-plan">Plan Gratis</strong><span id="usage-summary">Cargando tus exportaciones del mes…</span></div>
+      <span id="usage-period"></span>
+    </section>
+    <p class="demo-banner" id="demo-banner" hidden>Vista de demostración: cambiar el plan solo muestra el aspecto de cada nivel. No cambia la suscripción, las descargas ni los cobros.</p>
+
+    <section class="advanced-section" id="full-metrics-section" aria-labelledby="advanced-heading">
+      <h2 id="advanced-heading">Métricas avanzadas · Intermedio y Avanzado</h2>
+      <p class="section-description">Comparan el rendimiento y los movimientos de cada activo durante el periodo elegido. El S&amp;P 500 funciona como referencia; lo consultamos para comparar aunque no lo marques.</p>
+      <p class="plain-intro">Verás primero dos comparaciones gráficas. Si quieres los nombres y cálculos técnicos, abre la tabla completa.</p>
+      <div class="risk-charts" id="risk-charts"></div>
+      <details class="help-details" id="risk-table-details">
+        <summary>Ver la tabla técnica completa y cómo se calcula</summary>
+        <div class="locked-metrics" id="metrics-assumptions">Usamos precios ajustados cuando están disponibles y suponemos 252 días de mercado por año. Algunas medidas suponen una tasa de referencia de 0%. No incluimos comisiones, impuestos ni inflación. Beta aparece como “N/D” si faltan fechas coincidentes con el S&amp;P 500.</div>
+        <div class="table-wrap" id="risk-metrics-wrap" hidden>
+          <table class="returns-table full-metrics-table"><thead><tr><th title="Instrumento consultado">Activo</th><th title="Fechas disponibles en la consulta">Periodo</th><th title="Días de mercado usados">Días con datos</th><th title="Cambio total desde el inicio hasta el final">Cambio total</th><th title="Promedio anual compuesto aproximado">Rendimiento anual compuesto</th><th title="Tamaño típico de los cambios; no dice su dirección">Variación anual habitual</th><th title="Rendimiento relativo a la variación, con tasa de referencia de 0%">Sharpe simplificado</th><th title="Rendimiento relativo principalmente a las caídas, con tasa de referencia de 0%">Sortino simplificado</th><th title="Mayor bajada desde un máximo hasta un mínimo posterior">Mayor caída</th><th title="Duración más larga de una etapa por debajo de un máximo previo">Días bajo un máximo anterior</th><th title="Qué tanto se movió frente al S&P 500">Sensibilidad vs S&amp;P 500</th><th title="Diferencia anual estimada frente al movimiento del benchmark">Diferencia anual estimada</th><th title="Pérdida diaria que históricamente no se superó en 95 de cada 100 días">Pérdida diaria histórica (95%)</th><th title="Promedio de las pérdidas dentro del 5% de peores días">Pérdida promedio en el 5% de peores días</th><th title="Porcentaje de días en que cerró al alza">Días que subió</th><th title="Mejor cambio de un día observado">Mejor día</th><th title="Peor cambio de un día observado">Peor día</th></tr></thead><tbody id="risk-metrics-body"><tr><td colspan="17">Consulta datos para calcular las métricas históricas.</td></tr></tbody></table>
+        </div>
+      </details>
+      <p class="plan-alert">Los indicadores de riesgo tienen limitaciones: el desempeño histórico no garantiza resultados futuros.</p>
+    </section>
+
+    <section class="advanced-section" id="returns-section" aria-labelledby="returns-heading" hidden>
+      <h2 id="returns-heading">Rendimiento del periodo · Básico y superior</h2>
+      <p class="section-description">Cuánto habría cambiado el precio entre las fechas elegidas. “Equivalente anual” ayuda a comparar periodos de distinta duración; no significa que ese rendimiento vaya a repetirse.</p>
+      <div class="table-wrap"><table class="returns-table"><thead><tr><th>Activo</th><th>Desde</th><th>Hasta</th><th>Cambio en el periodo</th><th>Equivalente anual aproximado</th><th>Precio usado</th></tr></thead><tbody id="returns-body"><tr><td colspan="6">Consulta los datos para calcular el rendimiento.</td></tr></tbody></table></div>
+    </section>
+    </section>
+
+    <section class="app-page" id="page-charts" data-page-section="charts" aria-labelledby="charts-heading">
+    <div class="page-heading"><div class="eyebrow">PASO 3 · VISUALIZACIÓN</div><h1 id="charts-heading">Gráficas</h1><p>Observa la evolución de precios y el comportamiento en cada jornada. Cambia el activo o el periodo para ver otro tramo histórico.</p></div>
+    <section class="line-chart-panel" aria-labelledby="line-chart-heading">
+      <div class="chart-head"><div><h2 class="chart-title" id="line-chart-heading">Evolución del precio de cierre</h2><p class="chart-subtitle" id="line-chart-caption">La línea conecta los cierres reales del activo seleccionado.</p></div><div class="chart-options"><label id="line-chart-asset-label" for="line-chart-asset">Activo</label><select class="chart-select" id="line-chart-asset" aria-label="Activo que se muestra en la gráfica de líneas"></select><label for="line-chart-period">Periodo</label><select class="chart-select" id="line-chart-period" aria-label="Periodo de la gráfica de líneas"><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1y" selected>1 año</option><option value="max">Todo</option></select><label for="line-chart-mode">Mostrar</label><select class="chart-select" id="line-chart-mode" aria-label="Tipo de comparación"><option value="price">Precio</option><option value="base100">Comparar desde 100</option></select></div></div>
+      <div class="comparison-legend" id="line-chart-legend"></div>
+      <svg class="line-chart" id="price-line-chart" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Gráfica histórica de precios de cierre"></svg>
+      <p class="line-chart-tooltip" id="line-chart-tooltip" aria-live="polite">Al seleccionar un punto podrás ver la fecha y el precio consultado.</p>
+      <p class="plain-intro" id="line-chart-explanation">Cuando la línea sube, el precio de cierre observado subió; cuando baja, el precio disminuyó. La comparación desde 100 ajusta todos los activos a un mismo punto de inicio para comparar cambios, no precios por unidad. Es una representación histórica, no una indicación de lo que pasará después.</p>
+      <details class="help-details"><summary>ⓘ ¿Qué significan los periodos?</summary><div class="help-content"><div class="help-item"><strong>1, 3 y 6 meses:</strong> muestran solo las observaciones disponibles de ese tramo dentro de tus fechas consultadas.</div><div class="help-item"><strong>1 año:</strong> muestra como máximo unas 252 jornadas de mercado consultadas.</div><div class="help-item"><strong>Todo:</strong> muestra el periodo completo que ya consultaste. No descarga más historial por sí solo.</div><div class="help-item"><strong>Comparar desde 100:</strong> inicia cada línea en 100 para comparar cambios porcentuales, aunque el precio por unidad de los activos sea distinto.</div></div></details>
+    </section>
+    <section class="chart-panel" aria-labelledby="chart-heading">
+      <div class="chart-head"><div><h2 class="chart-title" id="chart-heading">Velas japonesas</h2><p class="chart-subtitle" id="chart-caption">Cada vela resume el movimiento del precio en un día de mercado.</p><p class="chart-subtitle">El cuerpo muestra apertura y cierre. Las mechas marcan máximo y mínimo.</p></div><div class="chart-control"><label for="chart-asset">Ver</label><select class="chart-select" id="chart-asset" aria-label="Elige qué activo mostrar en la gráfica"></select><span class="table-meta" id="chart-range"></span></div></div>
+      <div class="chart-legend" aria-label="Cómo leer las velas"><span class="legend-key"><i class="legend-swatch"></i> Cerró más alto que abrió</span><span class="legend-key"><i class="legend-swatch down"></i> Cerró más bajo que abrió</span><span class="legend-key"><i class="legend-swatch volume"></i> Volumen negociado</span></div>
+      <svg class="chart" id="price-chart" viewBox="0 0 1000 340" preserveAspectRatio="none" role="img" aria-label="Gráfica de velas japonesas con volumen"><g id="price-grid"></g><g id="price-axis"></g><g id="candle-layer"></g><g id="volume-layer"></g><g id="pattern-layer"></g><g id="date-axis"></g></svg>
+      <p class="plan-alert">El volumen indica cuántas unidades se negociaron; no indica por sí solo si el precio subirá o bajará.</p>
+    </section>
+
+    <section class="advanced-section" id="patterns-section" aria-labelledby="patterns-heading">
+      <h2 id="patterns-heading">Figuras que encontró la gráfica · Intermedio y Avanzado</h2>
+      <p class="section-description">Buscamos zonas donde el precio parece rebotar entre límites: un <span class="term" title="El precio forma límites que se acercan entre sí">triángulo</span> o un <span class="term" title="El precio rebota entre dos límites relativamente estables">rectángulo</span>. Es una detección automática aproximada, no una señal de compra o venta.</p>
+      <div id="patterns-locked" class="locked-metrics">Este apartado se muestra en la vista previa de Intermedio y Avanzado. La gráfica de velas está disponible en los demás niveles.</div>
+      <div class="table-wrap" id="patterns-wrap" hidden>
+        <table class="returns-table"><thead><tr><th>Activo</th><th>Figura</th><th>Estado observado</th><th>Rango estimado</th><th>Evidencia</th></tr></thead><tbody id="patterns-body"></tbody></table>
+      </div>
+      <p class="plan-alert">Si no aparece una figura, solo significa que el programa no encontró una forma suficientemente clara en este periodo.</p>
+    </section>
+
+    <section class="advanced-section" id="scenarios-section" aria-labelledby="scenario-heading">
+      <h2 id="scenario-heading">Qué ocurrió en periodos pasados parecidos · Intermedio y Avanzado</h2>
+      <p class="section-description">Revisamos periodos anteriores de aproximadamente 1, 3 y 12 meses. La zona sombreada va del percentil 5 al 95; la línea central conecta las medianas calculadas con <code>numpy.quantile(..., 0.50)</code>. No es una predicción.</p>
+      <p class="plain-intro">Un valor negativo significa que el precio terminó por debajo de donde empezó ese periodo histórico. Una banda más ancha indica que los resultados pasados fueron más variables.</p>
+      <div id="scenarios-locked" class="locked-metrics">Este análisis se muestra en la vista previa de Intermedio y Avanzado. Se necesita suficiente historial del activo.</div>
+      <div class="table-wrap" id="scenarios-wrap" hidden>
+        <table class="returns-table"><thead><tr><th>Activo</th><th>Periodo aproximado</th><th>Periodos pasados revisados</th><th>5% de resultados más bajos</th><th>Resultado central</th><th>5% de resultados más altos</th><th>Periodos que terminaron abajo</th></tr></thead><tbody id="scenarios-body"></tbody></table>
+      </div>
+      <div class="scenario-charts" id="scenario-charts" hidden></div>
+      <p class="plan-alert">Los periodos pasados se traslapan, por eso no son ejemplos independientes. No se incluyen comisiones ni impuestos. Los resultados pasados no predicen los futuros.</p>
+    </section>
+    </section>
+
+    <section class="app-page" id="page-history" data-page-section="history" aria-labelledby="history-heading">
+    <div class="page-heading"><div class="eyebrow">PASO 4 · CONSULTA</div><h1 id="history-heading">Datos históricos</h1><p>Consulta las observaciones diarias y descarga el CSV completo del periodo.</p></div>
+    <section class="table-panel" aria-labelledby="table-heading">
+      <div class="section-head">
+        <div><h2 id="table-heading">Precios por jornada</h2><p id="table-caption">Cada fila representa un día de mercado.</p></div>
+        <div class="history-actions"><span class="table-meta" id="table-total"></span><a class="button" id="export-button" href="#" aria-disabled="true">Descargar CSV <span aria-hidden="true">↓</span></a></div>
+      </div>
+      <div id="export-status" class="status" role="status" aria-live="polite" style="padding:0 27px 14px"></div>
+      <div id="empty-state" class="empty-state">Selecciona activos y fechas en “Explorar el mercado” y consulta sus datos.</div>
+      <div class="table-wrap" id="table-wrap" hidden>
+        <table><thead><tr id="table-head"></tr></thead><tbody id="table-body"></tbody></table>
+      </div>
+    </section>
+    </section>
+
+    <section class="app-page" id="page-plans" data-page-section="plans" aria-labelledby="plans-page-heading">
+    <div class="page-heading"><div class="eyebrow">SUSCRIPCIONES</div><h1 id="plans-page-heading">Planes y precios</h1><p>Compara las funciones y el límite de exportaciones de cada nivel. Los precios de esta propuesta aún no se han validado comercialmente.</p></div>
+    <section class="subscription-section" id="plans" aria-labelledby="plans-heading">
+      <h2 id="plans-heading">Planes y exportaciones</h2>
+      <p class="section-description">Prueba gratis con cinco CSV al mes. Si alcanzas tu cuota, elige un plan mensual para continuar y desbloquear métricas de rendimiento.</p>
+      <div class="email-row" id="email-row" hidden>
+        <label><span class="field-label">Correo para Mercado Pago</span><input class="date-input" id="payer-email" type="email" autocomplete="email" placeholder="tu@correo.com"></label>
+      </div>
+      <div class="plans" id="plan-list">
+        <article class="plan-card" data-plan-card="free"><div class="plan-name">Gratis</div><div class="plan-price">$0 <small>MXN / mes</small></div><p class="plan-limit">5 exportaciones CSV/mes · datos históricos y velas OHLC</p><button class="button secondary" type="button" disabled>Plan de inicio</button></article>
+        <article class="plan-card featured" data-plan-card="basic"><div class="plan-name">Básico</div><div class="plan-price">$249 <small>MXN / mes</small></div><p class="plan-limit">20 exportaciones CSV/mes · rendimiento acumulado y anualizado</p><button class="button" type="button" data-plan="basic" disabled>Configurar Mercado Pago</button></article>
+        <article class="plan-card" data-plan-card="intermediate"><div class="plan-name">Intermedio</div><div class="plan-price">$499 <small>MXN / mes</small></div><p class="plan-limit">100 exportaciones CSV/mes · patrones, escenarios históricos y panel de riesgo completo</p><button class="button" type="button" data-plan="intermediate" disabled>Configurar Mercado Pago</button></article>
+        <article class="plan-card" data-plan-card="advanced"><div class="plan-name">Avanzado</div><div class="plan-price">$999 <small>MXN / mes</small></div><p class="plan-limit">Todas las herramientas analíticas · exportaciones CSV ilimitadas</p><button class="button" type="button" data-plan="advanced" disabled>Configurar Mercado Pago</button></article>
+      </div>
+      <p class="billing-note" id="billing-note">Precios y límites propuestos pendientes de validación comercial. Mercado Pago no está configurado; no se realizará ningún cobro desde esta versión.</p>
+      <p class="status" id="billing-status" role="status" aria-live="polite"></p>
+    </section>
+    </section>
+    <footer class="footer"><span>MarketLens es una herramienta de consulta de datos, no asesoría de inversión ni una plataforma de ejecución.</span><span id="footer-note">Los datos dependen de la disponibilidad de Yahoo Finance.</span></footer>
+  </main>
+  <script>
+    // Keep the existing OHLC chart instance and place it in the dedicated charts page.
+    const candleChartPanel = document.querySelector('#page-analysis .chart-panel');
+    const chartsPage = document.getElementById('page-charts');
+    chartsPage.querySelector('.chart-panel')?.remove();
+    if (candleChartPanel) chartsPage.insertBefore(candleChartPanel, document.getElementById('patterns-section'));
+    const requestStatus = document.getElementById('status');
+    document.querySelector('#page-explore .actions')?.prepend(requestStatus);
+    document.querySelector('main.shell')?.append(document.querySelector('main.shell > .footer'));
+
+    const form = document.getElementById('query-form');
+    const statusBox = document.getElementById('status');
+    const exportButton = document.getElementById('export-button');
+    const reportButton = document.getElementById('report-button');
+    const pageRoutes = { home: 'inicio', explore: 'explorar', analysis: 'analisis', charts: 'graficas', history: 'historicos', plans: 'planes' };
+    const routePages = Object.fromEntries(Object.entries(pageRoutes).map(([page, route]) => [route, page]));
+    let activePage = 'home';
+    const previewPlanAccess = {
+      free: { returns: false, fullMetrics: false, patterns: false, scenarios: false },
+      basic: { returns: true, fullMetrics: false, patterns: false, scenarios: false },
+      intermediate: { returns: true, fullMetrics: true, patterns: true, scenarios: true },
+      advanced: { returns: true, fullMetrics: true, patterns: true, scenarios: true },
+    };
+    let activeAccount = null;
+    let demoPlan = localStorage.getItem('marketlens-demo-plan') || 'intermediate';
+    let lastResult = null;
+    let lastRows = [];
+    let activePatterns = [];
+    const today = new Date();
+    const localDate = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    const startDefault = new Date(today);
+    startDefault.setFullYear(startDefault.getFullYear() - 1);
+    document.getElementById('start-date').value = localDate(startDefault);
+    document.getElementById('end-date').value = localDate(today);
+
+    function setStatus(message, kind = '') {
+      statusBox.textContent = message;
+      statusBox.className = `status ${kind}`;
+    }
+
+    function setExportStatus(message, kind = '') {
+      const status = document.getElementById('export-status');
+      status.textContent = message;
+      status.className = `status ${kind}`;
+    }
+
+    function selectedAssets() {
+      return [...document.querySelectorAll('input[name="asset"]:checked')].map((input) => input.value);
+    }
+
+    function queryString() {
+      const params = new URLSearchParams({
+        assets: selectedAssets().join(','),
+        start: document.getElementById('start-date').value,
+        end: document.getElementById('end-date').value,
+      });
+      return params.toString();
+    }
+
+    function updateExportLink() {
+      exportButton.href = `/api/export?${queryString()}`;
+      exportButton.setAttribute('aria-disabled', selectedAssets().length ? 'false' : 'true');
+      const count = selectedAssets().length;
+      reportButton.href = count >= 2 && count <= 3 ? `/informe?${queryString()}` : '#';
+      reportButton.setAttribute('aria-disabled', count >= 2 && count <= 3 ? 'false' : 'true');
+      document.getElementById('report-status').textContent = count > 3
+        ? 'Para el informe selecciona máximo 3 activos.'
+        : '';
+    }
+
+    function showPage(page, push = true) {
+      const requestedPage = Object.hasOwn(pageRoutes, page) ? page : 'home';
+      activePage = requestedPage;
+      document.querySelectorAll('[data-page-section]').forEach((section) => {
+        const active = section.dataset.pageSection === requestedPage;
+        section.classList.toggle('is-active', active);
+        section.setAttribute('aria-hidden', String(!active));
+      });
+      document.querySelectorAll('.drawer-nav [data-page]').forEach((link) => {
+        if (link.hidden) link.removeAttribute('aria-current');
+        else if (link.dataset.page === requestedPage) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+      if (push) history.pushState({ page: requestedPage }, '', `#${pageRoutes[requestedPage]}`);
+      document.title = requestedPage === 'home'
+        ? 'MarketLens — datos de mercado'
+        : `${{ explore: 'Explorar el mercado', analysis: 'Mi análisis', charts: 'Gráficas', history: 'Datos históricos', plans: 'Planes y precios' }[requestedPage]} · MarketLens`;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function pageFromLocation() {
+      const page = routePages[location.hash.replace(/^#/, '')];
+      return page || 'home';
+    }
+
+    function syncPageFromHistory() {
+      showPage(pageFromLocation(), false);
+    }
+
+    function renderAccount(account) {
+      activeAccount = account;
+      document.getElementById('current-plan').textContent = `Plan ${account.plan_name}`;
+      const limit = account.downloads_limit === null ? 'ilimitadas' : account.downloads_limit;
+      const remaining = account.downloads_remaining === null ? 'sin límite mensual' : `${account.downloads_remaining} restantes`;
+      document.getElementById('usage-summary').textContent = `${account.downloads_used} de ${limit} exportaciones usadas · ${remaining}`;
+      document.getElementById('usage-period').textContent = `Periodo ${account.period}`;
+      const checkoutConfigured = account.mercado_pago_configured;
+      document.getElementById('email-row').hidden = !checkoutConfigured || account.demo_mode;
+      document.querySelectorAll('[data-plan]').forEach((button) => {
+        button.disabled = !checkoutConfigured || account.demo_mode;
+        button.textContent = account.demo_mode ? 'Pago apagado en demostración' : checkoutConfigured ? 'Suscribirme con Mercado Pago' : 'Pago aún no configurado';
+      });
+      if (checkoutConfigured) {
+        document.getElementById('billing-note').textContent = 'Suscripción mensual recurrente. Antes de salir, Mercado Pago mostrará el plan y el importe para que confirmes la autorización. No se cobra hasta que la autorices.';
+      }
+      document.getElementById('top-demo-plan').hidden = !account.demo_mode;
+      document.getElementById('demo-banner').hidden = !account.demo_mode;
+      if (account.demo_mode) {
+        const select = document.getElementById('demo-plan-select');
+        if (!select.dataset.ready) {
+          select.value = Object.hasOwn(previewPlanAccess, demoPlan) ? demoPlan : 'free';
+          select.dataset.ready = 'true';
+        }
+      }
+      applyPlanPresentation();
+      const search = new URLSearchParams(location.search);
+      if (search.has('subscription')) {
+        const status = search.get('subscription');
+        const messages = {
+          authorized: 'Suscripción autorizada. Tu plan y métricas premium ya están activos.',
+          pending: 'La autorización sigue pendiente. La cuenta se actualizará cuando Mercado Pago confirme el estado.',
+          unverified: 'No pudimos verificar la autorización. Si completaste el pago, actualiza la página en unos segundos.',
+        };
+        setBillingStatus(messages[status] || 'Mercado Pago devolvió el resultado del checkout.', status === 'authorized' ? 'success' : '');
+        history.replaceState({}, '', `${location.pathname}#planes`);
+        showPage('plans', false);
+      }
+    }
+
+    function setBillingStatus(message, kind = '') {
+      const status = document.getElementById('billing-status');
+      status.textContent = message;
+      status.className = `status ${kind}`;
+    }
+
+    async function loadAccount() {
+      const response = await fetch('/api/account');
+      if (!response.ok) throw new Error('No se pudo cargar el estado de la suscripción.');
+      renderAccount(await response.json());
+    }
+
+    function currentPlanFeatures() {
+      if (!activeAccount) return previewPlanAccess.free;
+      if (activeAccount.demo_mode) {
+        demoPlan = document.getElementById('demo-plan-select').value;
+        return previewPlanAccess[demoPlan] || previewPlanAccess.free;
+      }
+      return {
+        returns: Boolean(activeAccount.metrics_enabled),
+        fullMetrics: Boolean(activeAccount.analytics_enabled),
+        patterns: Boolean(activeAccount.analytics_enabled),
+        scenarios: Boolean(activeAccount.analytics_enabled),
+      };
+    }
+
+    function applyPlanPresentation() {
+      if (!activeAccount) return;
+      const demoMode = Boolean(activeAccount.demo_mode);
+      const features = currentPlanFeatures();
+      const planId = demoMode ? demoPlan : activeAccount.plan_id;
+      document.querySelectorAll('[data-plan-card]').forEach((card) => {
+        card.classList.toggle('preview-active', demoMode && card.dataset.planCard === planId);
+      });
+      if (demoMode) {
+        const plans = { free: ['Gratis', 5], basic: ['Básico', 20], intermediate: ['Intermedio', 100], advanced: ['Avanzado', null] };
+        const [name, limit] = plans[planId] || plans.free;
+        document.getElementById('current-plan').textContent = `Vista demo · ${name}`;
+        document.getElementById('usage-summary').textContent = `Cuota simulada: 0 de ${limit === null ? 'ilimitadas' : limit} descargas · sin cambios a la cuenta`;
+        document.getElementById('usage-period').textContent = 'Solo vista previa';
+        document.getElementById('top-plans-button').textContent = 'Planes y precios';
+        document.getElementById('drawer-plan-name').textContent = `Vista demo · ${name}`;
+        document.getElementById('drawer-plan-copy').textContent = `Este plan incluye ${limit === null ? 'descargas ilimitadas' : `${limit} descargas CSV al mes`}. Es solo una vista previa.`;
+      } else {
+        document.getElementById('top-plans-button').textContent = 'Cambiar plan';
+        document.getElementById('drawer-plan-name').textContent = `Tu plan: ${activeAccount.plan_name}`;
+        document.getElementById('drawer-plan-copy').textContent = activeAccount.downloads_limit === null
+          ? 'Tienes descargas ilimitadas este mes.'
+          : `Has usado ${activeAccount.downloads_used} de ${activeAccount.downloads_limit} descargas CSV este mes.`;
+      }
+      document.getElementById('returns-section').hidden = !features.returns;
+      document.getElementById('full-metrics-section').hidden = !features.fullMetrics;
+      document.getElementById('risk-metrics-wrap').hidden = !features.fullMetrics;
+      document.querySelectorAll('[data-feature-link]').forEach((link) => {
+        link.hidden = !features[link.dataset.featureLink];
+      });
+      document.getElementById('patterns-locked').hidden = features.patterns;
+      document.getElementById('patterns-wrap').hidden = !features.patterns;
+      document.getElementById('scenarios-locked').hidden = features.scenarios;
+      document.getElementById('scenarios-wrap').hidden = !features.scenarios;
+      document.getElementById('scenario-charts').hidden = !features.scenarios;
+      renderChart(lastRows, features.patterns ? (lastResult?.patterns || []) : []);
+      if (lastResult) {
+        renderReturns(lastResult.returns);
+        renderRiskMetrics(lastResult.risk_metrics);
+        renderPatterns(lastResult.patterns, features.patterns);
+        renderScenarios(lastResult.scenarios, features.scenarios);
+        renderSimpleSummary(lastResult);
+      }
+    }
+
+    function renderSimpleSummary(result) {
+      const selectedAsset = selectedAssets().find((asset) => asset !== 'S&P 500' && result.assets.includes(asset))
+        || selectedAssets().find((asset) => result.assets.includes(asset))
+        || result.assets[0];
+      const assetRows = result.rows.filter((row) => row.asset === selectedAsset && row.close !== null)
+        .sort((left, right) => left.date.localeCompare(right.date));
+      const existingReturn = (result.returns || []).find((item) => item.asset === selectedAsset);
+      const startPrice = existingReturn?.start_price ?? Number(assetRows[0]?.adj_close ?? assetRows[0]?.close);
+      const endPrice = existingReturn?.end_price ?? Number(assetRows.at(-1)?.adj_close ?? assetRows.at(-1)?.close);
+      const percentage = existingReturn?.cumulative_return_pct ?? (startPrice > 0 ? (endPrice / startPrice - 1) * 100 : null);
+      document.getElementById('summary-period').textContent = assetRows.length
+        ? `${selectedAsset}: del ${assetRows[0].date} al ${assetRows.at(-1).date}. Esta explicación resume ese tramo.`
+        : 'No encontramos suficientes precios para resumir este periodo.';
+      document.getElementById('summary-return').textContent = percentage === null || !Number.isFinite(percentage)
+        ? 'Sin datos'
+        : `${percentage > 0 ? '+' : ''}${formatValue(percentage)}%`;
+      document.getElementById('summary-return-copy').textContent = percentage === null || !Number.isFinite(percentage)
+        ? 'No hubo suficientes precios para calcular el cambio.'
+        : `${selectedAsset} ${percentage >= 0 ? 'terminó más alto' : 'terminó más bajo'} durante las fechas elegidas. Es un cambio histórico, antes de impuestos y comisiones.`;
+      const metric = (result.risk_metrics || []).find((item) => item.asset === selectedAsset);
+      document.getElementById('summary-risk').textContent = metric?.annualized_volatility_pct === null || metric?.annualized_volatility_pct === undefined
+        ? (activeAccount?.demo_mode && !currentPlanFeatures().fullMetrics ? 'Intermedio+' : 'No disponible')
+        : `${formatValue(metric.annualized_volatility_pct)}%`;
+      document.getElementById('summary-risk-copy').textContent = metric?.annualized_volatility_pct === null || metric?.annualized_volatility_pct === undefined
+        ? 'La variación anual estimada se muestra en el panel Intermedio y Avanzado.'
+        : 'Variación anual aproximada del precio. Mide cuánto se movió, no si subió o bajó.';
+      const benchmark = (result.risk_metrics || []).find((item) => item.asset === 'S&P 500');
+      const benchmarkDifference = metric && benchmark && selectedAsset !== 'S&P 500'
+        ? metric.cumulative_return_pct - benchmark.cumulative_return_pct
+        : null;
+      document.getElementById('summary-benchmark').textContent = benchmarkDifference === null || !Number.isFinite(benchmarkDifference)
+        ? (activeAccount?.demo_mode && !currentPlanFeatures().fullMetrics ? 'Intermedio+' : '—')
+        : `${benchmarkDifference > 0 ? '+' : ''}${formatValue(benchmarkDifference)} pts`;
+      document.getElementById('summary-benchmark-copy').textContent = benchmarkDifference === null || !Number.isFinite(benchmarkDifference)
+        ? 'Comparación con el S&P 500 disponible en el análisis avanzado.'
+        : `${selectedAsset} quedó ${benchmarkDifference >= 0 ? 'por encima' : 'por debajo'} del S&P 500 en el cambio observado durante este tramo.`;
+      document.getElementById('summary-takeaway').textContent = 'Esto describe lo que ya pasó. No permite saber qué ocurrirá después ni sustituye una decisión informada.';
+    }
+
+    const MAX_ASSETS = 5;
+    const assetList = document.getElementById('asset-list');
+    const assetSearch = document.getElementById('asset-search');
+    const searchResults = document.getElementById('asset-search-results');
+    const searchStatus = document.getElementById('asset-search-status');
+    let searchSequence = 0;
+    let searchTimer = null;
+
+    function insertAssetOption(symbol, displayName, checked = false) {
+      const current = [...assetList.querySelectorAll('input[name="asset"]')]
+        .find((input) => input.value === symbol);
+      if (current) {
+        if (checked) current.checked = true;
+        updateExportLink();
+        return current;
+      }
+      const label = document.createElement('label');
+      label.className = 'asset-option';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.name = 'asset';
+      input.value = symbol;
+      input.checked = checked;
+      input.addEventListener('change', () => {
+        if (input.checked && selectedAssets().length > MAX_ASSETS) {
+          input.checked = false;
+          searchStatus.textContent = 'Puedes seleccionar hasta cinco activos a la vez.';
+        } else {
+          searchStatus.textContent = '';
+        }
+        updateExportLink();
+      });
+      const name = document.createElement('span');
+      name.textContent = displayName;
+      name.title = displayName;
+      label.append(input, name);
+      assetList.append(label);
+      updateExportLink();
+      return input;
+    }
+
+    function addAsset(symbol, name = symbol) {
+      if (selectedAssets().includes(symbol)) {
+        searchStatus.textContent = `${symbol} ya está en la selección.`;
+        return;
+      }
+      if (selectedAssets().length >= MAX_ASSETS) {
+        searchStatus.textContent = 'Límite de cinco activos: desmarca uno para añadir otro.';
+        showPage('explore');
+        return;
+      }
+      insertAssetOption(symbol, name === symbol ? symbol : `${symbol} · ${name}`, true);
+      searchStatus.textContent = `${symbol} añadido. Presiona «Mostrar mi análisis» para consultar sus precios.`;
+      assetSearch.value = '';
+      searchResults.replaceChildren();
+      showPage('explore');
+    }
+
+    async function loadAssets() {
+      const response = await fetch('/api/assets');
+      if (!response.ok) throw new Error('No se pudo cargar la lista de activos.');
+      const { assets } = await response.json();
+      assetList.replaceChildren();
+      assets.forEach((asset) => {
+        insertAssetOption(asset, asset, asset === 'S&P 500' || asset === 'GLD');
+      });
+      updateExportLink();
+    }
+
+    function renderSearchResults(results) {
+      searchResults.replaceChildren();
+      if (!results.length) {
+        searchStatus.textContent = 'No hay coincidencias. Prueba con el símbolo bursátil.';
+        return;
+      }
+      searchStatus.textContent = `${results.length} coincidencias. Elige un resultado para añadirlo.`;
+      results.forEach((item) => {
+        const button = document.createElement('button');
+        button.className = 'discover-result';
+        button.type = 'button';
+        const description = document.createElement('span');
+        const heading = document.createElement('strong');
+        heading.textContent = item.name;
+        const meta = document.createElement('small');
+        meta.textContent = `${item.type} · ${item.exchange || 'Mercado no especificado'}`;
+        description.append(heading, meta);
+        const ticker = document.createElement('em');
+        ticker.textContent = item.symbol;
+        button.append(description, ticker);
+        button.addEventListener('click', () => addAsset(item.symbol, item.name));
+        searchResults.append(button);
+      });
+    }
+
+    assetSearch.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      const sequence = ++searchSequence;
+      const term = assetSearch.value.trim();
+      searchResults.replaceChildren();
+      if (term.length < 2) {
+        searchStatus.textContent = term ? 'Escribe al menos dos caracteres.' : '';
+        return;
+      }
+      searchStatus.textContent = 'Buscando activos…';
+      searchTimer = setTimeout(async () => {
+        try {
+          const response = await fetch(`/api/search?q=${encodeURIComponent(term)}`);
+          const payload = await response.json();
+          if (sequence !== searchSequence) return;
+          if (!response.ok) throw new Error(payload.error || 'No se pudo buscar.');
+          renderSearchResults(payload.results || []);
+        } catch (error) {
+          if (sequence === searchSequence) searchStatus.textContent = error.message;
+        }
+      }, 350);
+    });
+    assetSearch.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault(); // Avoid submitting the historical-data form.
+        searchResults.querySelector('button')?.click();
+      }
+    });
+
+    const featuredCategory = document.getElementById('featured-category');
+    const featuredList = document.getElementById('featured-list');
+    const featuredMeta = document.getElementById('featured-meta');
+    const featuredMore = document.getElementById('featured-more');
+    let featuredEntries = [];
+    let featuredShown = 18;
+    let featuredRequest = 0;
+
+    function renderFeatured() {
+      featuredList.replaceChildren();
+      for (const item of featuredEntries.slice(0, featuredShown)) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'featured-item';
+        button.title = `Añadir ${item.symbol} a la comparación`;
+        const symbol = document.createElement('strong');
+        symbol.textContent = item.symbol;
+        const name = document.createElement('span');
+        name.textContent = item.name;
+        button.append(symbol, name);
+        button.addEventListener('click', () => addAsset(item.symbol, item.name));
+        featuredList.append(button);
+      }
+      featuredMeta.textContent = `${featuredEntries.length} activos sugeridos en esta categoría. Se muestran ${Math.min(featuredEntries.length, featuredShown)}. Los datos históricos dependen del proveedor.`;
+      featuredMore.hidden = featuredShown >= featuredEntries.length;
+    }
+
+    async function loadFeatured() {
+      const id = ++featuredRequest;
+      featuredEntries = [];
+      featuredMore.hidden = true;
+      featuredList.replaceChildren();
+      const loading = document.createElement('p');
+      loading.className = 'hint';
+      loading.textContent = 'Cargando lista de activos…';
+      featuredList.append(loading);
+      try {
+        const response = await fetch(`/api/featured?category=${encodeURIComponent(featuredCategory.value)}`);
+        const data = await response.json();
+        if (id !== featuredRequest) return;
+        if (!response.ok) throw new Error(data.error || 'No se pudo cargar el catálogo.');
+        featuredEntries = Array.isArray(data.items) ? data.items : [];
+        featuredShown = 18;
+        renderFeatured();
+      } catch(error) {
+        if (id !== featuredRequest) return;
+        featuredList.replaceChildren();
+        const message = document.createElement('p');
+        message.className = 'hint';
+        message.textContent = error.message;
+        featuredList.append(message);
+        featuredMeta.textContent = 'Puedes seguir buscando símbolos por nombre en el buscador.';
+      }
+    }
+    featuredCategory.addEventListener('change', loadFeatured);
+    featuredMore.addEventListener('click', () => {
+      featuredShown += 18;
+      renderFeatured();
+    });
+
+    let moversRequest = 0;
+    const volumeLabel = (volume) => {
+      if (!Number.isFinite(volume)) return 'Volumen no disponible';
+      return `${new Intl.NumberFormat('es-MX', {notation:'compact',maximumFractionDigits:1}).format(volume)} acciones`;
+    };
+
+    async function loadMovers() {
+      const requestId = ++moversRequest;
+      const list = document.getElementById('movers-list');
+      const meta = document.getElementById('movers-meta');
+      const category = document.getElementById('movers-category').value;
+      list.replaceChildren();
+      const loading = document.createElement('p');
+      loading.className = 'hint';
+      loading.textContent = 'Consultando movimientos del mercado…';
+      list.append(loading);
+      try {
+        const response = await fetch(`/api/movers?category=${encodeURIComponent(category)}`);
+        const data = await response.json();
+        if (requestId !== moversRequest) return;
+        if (!response.ok) throw new Error(data.error || 'No se pudo consultar Trending.');
+        list.replaceChildren();
+        if (!Array.isArray(data.items) || !data.items.length) {
+          const empty = document.createElement('p');
+          empty.className = 'hint';
+          empty.textContent = 'No hay movimientos disponibles de este proveedor.';
+          list.append(empty);
+        }
+        (data.items || []).forEach((item, index) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'mover-item';
+          button.title = `Añadir ${item.symbol} a tu comparación`;
+
+          const description = document.createElement('span');
+          const title = document.createElement('strong');
+          title.textContent = `${index + 1}. ${item.symbol}`;
+          const note = document.createElement('small');
+          note.textContent = item.name;
+          description.append(title, note);
+
+          const marketInfo = document.createElement('span');
+          marketInfo.className = 'mover-values';
+          const change = document.createElement('span');
+          change.className = `return ${item.change_pct >= 0 ? 'positive' : 'negative'}`;
+          change.textContent = Number.isFinite(item.change_pct)
+            ? `${item.change_pct > 0 ? '+' : ''}${item.change_pct.toFixed(2)}%`
+            : 'Sin variación';
+          const volume = document.createElement('small');
+          volume.textContent = category === 'active'
+            ? volumeLabel(item.volume)
+            : (Number.isFinite(item.price)
+                ? `${new Intl.NumberFormat('es-MX', {maximumFractionDigits:2}).format(item.price)} ${item.currency || ''}`
+                : volumeLabel(item.volume));
+          marketInfo.append(change, volume);
+          button.append(description, marketInfo);
+          button.addEventListener('click', () => addAsset(item.symbol, item.name));
+          list.append(button);
+        });
+        const timeLabel = data.as_of
+          ? `Último registro del proveedor: ${new Date(data.as_of).toLocaleString('es-MX', {dateStyle:'short',timeStyle:'short',timeZone:'America/New_York'})} (Nueva York).`
+          : 'El proveedor no informó la hora del último registro.';
+        meta.textContent = `${timeLabel} ${data.methodology || ''} No es recomendación de inversión.`;
+      } catch (error) {
+        if (requestId !== moversRequest) return;
+        list.replaceChildren();
+        const failure = document.createElement('p');
+        failure.className = 'hint';
+        failure.textContent = error.message;
+        list.append(failure);
+        meta.textContent = 'El proveedor no respondió. No mostraremos cotizaciones inventadas.';
+      }
+    }
+    document.getElementById('movers-category').addEventListener('change', loadMovers);
+
+    function renderRiskMetrics(metrics) {
+      const body = document.getElementById('risk-metrics-body');
+      const rows = metrics || [];
+      renderRiskCharts(rows);
+      const percent = (value) => value === null || value === undefined ? 'N/D' : `${formatValue(value)}%`;
+      const ratio = (value) => value === null || value === undefined ? 'N/D' : formatValue(value);
+      if (!rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 17;
+        cell.textContent = 'No hay suficientes observaciones válidas para calcular las métricas.';
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+      }
+      body.replaceChildren(...rows.map((metric) => {
+        const row = document.createElement('tr');
+        const cells = [
+          metric.asset,
+          `${metric.start_date} — ${metric.end_date}`,
+          `${formatValue(metric.observations)} (${formatValue(metric.daily_return_observations)} retornos diarios)`,
+          percent(metric.cumulative_return_pct),
+          percent(metric.cagr_pct),
+          percent(metric.annualized_volatility_pct),
+          ratio(metric.sharpe_ratio_rf0),
+          ratio(metric.sortino_ratio_rf0),
+          percent(metric.max_drawdown_pct),
+          `${formatValue(metric.longest_drawdown_sessions)} sesiones`,
+          metric.beta_vs_benchmark === null ? (metric.asset === 'S&P 500' ? 'Benchmark' : `N/D (${metric.benchmark_observations ?? 0}/30 datos coincidentes)`) : formatValue(metric.beta_vs_benchmark),
+          metric.alpha_annualized_rf0_pct === null ? 'N/D' : percent(metric.alpha_annualized_rf0_pct),
+          percent(metric.historical_var_95_1d_pct),
+          percent(metric.historical_cvar_95_1d_pct),
+          percent(metric.positive_days_pct),
+          percent(metric.best_day_pct),
+          percent(metric.worst_day_pct),
+        ];
+        cells.forEach((value) => {
+          const cell = document.createElement('td');
+          cell.className = 'metric-value-cell';
+          cell.textContent = value;
+          row.append(cell);
+        });
+        return row;
+      }));
+    }
+
+    function renderRiskCharts(metrics) {
+      const container = document.getElementById('risk-charts');
+      container.replaceChildren();
+      if (!metrics?.length) return;
+      const makeChart = (titleText, field, suffix, includeZero = false) => {
+        const card = document.createElement('article');
+        card.className = 'risk-chart-card';
+        const title = document.createElement('h3');
+        title.className = 'risk-chart-title';
+        title.textContent = titleText;
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', `0 0 640 ${Math.max(125, metrics.length * 38 + 28)}`);
+        svg.setAttribute('class', 'risk-chart');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', titleText);
+        const values = metrics.map((item) => item[field]).filter((value) => Number.isFinite(value));
+        if (!values.length) {
+          const note = document.createElementNS(svgNS, 'text');
+          note.setAttribute('x', 12);
+          note.setAttribute('y', 28);
+          note.setAttribute('class', 'risk-chart-label');
+          note.textContent = 'Sin valores calculables para este periodo.';
+          svg.append(note);
+        } else {
+          const range = Math.max(...values.map(Math.abs), 1) * 1.15;
+          const plotLeft = 160;
+          const plotRight = 570;
+          const zeroX = includeZero ? plotLeft + (range / (range * 2)) * (plotRight - plotLeft) : plotLeft;
+          if (includeZero) {
+            const zero = document.createElementNS(svgNS, 'line');
+            zero.setAttribute('x1', zeroX);
+            zero.setAttribute('x2', zeroX);
+            zero.setAttribute('y1', 4);
+            zero.setAttribute('y2', metrics.length * 38 + 10);
+            zero.setAttribute('class', 'risk-zero');
+            svg.append(zero);
+          }
+          metrics.forEach((metric, index) => {
+            const y = 19 + index * 38;
+            const label = document.createElementNS(svgNS, 'text');
+            label.setAttribute('x', 8);
+            label.setAttribute('y', y + 3);
+            label.setAttribute('class', 'risk-chart-label');
+            label.textContent = metric.asset;
+            const track = document.createElementNS(svgNS, 'line');
+            track.setAttribute('x1', includeZero ? plotLeft : plotLeft);
+            track.setAttribute('x2', plotRight);
+            track.setAttribute('y1', y);
+            track.setAttribute('y2', y);
+            track.setAttribute('class', 'risk-bar-track');
+            svg.append(label, track);
+            const value = metric[field];
+            if (!Number.isFinite(value)) return;
+            const endpoint = includeZero
+              ? zeroX + (value / range) * ((plotRight - plotLeft) / 2)
+              : plotLeft + (value / range) * (plotRight - plotLeft);
+            const bar = document.createElementNS(svgNS, 'line');
+            bar.setAttribute('x1', includeZero ? zeroX : plotLeft);
+            bar.setAttribute('x2', endpoint);
+            bar.setAttribute('y1', y);
+            bar.setAttribute('y2', y);
+            bar.setAttribute('class', 'risk-bar-value');
+            const detail = document.createElementNS(svgNS, 'title');
+            detail.textContent = `${metric.asset}: ${formatValue(value)}${suffix}`;
+            bar.append(detail);
+            const valueLabel = document.createElementNS(svgNS, 'text');
+            valueLabel.setAttribute('x', Math.min(plotRight - 50, Math.max(plotLeft, endpoint + 8)));
+            valueLabel.setAttribute('y', y + 3);
+            valueLabel.setAttribute('class', 'risk-chart-label');
+            valueLabel.textContent = `${formatValue(value)}${suffix}`;
+            svg.append(bar, valueLabel);
+          });
+        }
+        card.append(title, svg);
+        container.append(card);
+      };
+      makeChart('Cambio total del precio por activo', 'cumulative_return_pct', '%', true);
+      makeChart('Qué tanto se movió el precio (variación anual)', 'annualized_volatility_pct', '%');
+    }
+
+    function renderReturns(returns) {
+      const body = document.getElementById('returns-body');
+      const rows = returns || [];
+      if (!rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 6;
+        cell.textContent = 'No hay suficientes observaciones para calcular el rendimiento.';
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+      }
+      body.replaceChildren(...rows.map((item) => {
+        const row = document.createElement('tr');
+        [item.asset, item.start_date, item.end_date, `${formatValue(item.cumulative_return_pct)}%`, `${formatValue(item.annualized_return_pct)}%`, item.price_basis === 'adj_close' ? 'Cierre ajustado' : 'Cierre'].forEach((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        return row;
+      }));
+    }
+
+    function renderPatterns(patterns, enabled) {
+      const body = document.getElementById('patterns-body');
+      if (!enabled) return;
+      const rows = patterns || [];
+      if (!rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 5;
+        cell.textContent = 'No se detectó un triángulo o rectángulo claro en el tramo reciente. La ausencia de detección no implica ausencia de riesgo.';
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+      }
+      body.replaceChildren(...rows.map((pattern) => {
+        const row = document.createElement('tr');
+        [pattern.asset, pattern.pattern, pattern.status, `${formatValue(pattern.lower_boundary)} — ${formatValue(pattern.upper_boundary)}`, pattern.evidence].forEach((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        return row;
+      }));
+    }
+
+    function renderScenarios(scenarios, enabled) {
+      const body = document.getElementById('scenarios-body');
+      if (!enabled) return;
+      const rows = scenarios || [];
+      renderScenarioCharts(rows);
+      if (!rows.length) {
+        const row = document.createElement('tr');
+        const cell = document.createElement('td');
+        cell.colSpan = 7;
+        cell.textContent = 'No hay historial suficiente para construir escenarios en estos horizontes.';
+        row.append(cell);
+        body.replaceChildren(row);
+        return;
+      }
+      const friendlyHorizons = { 21: 'Aprox. 1 mes', 63: 'Aprox. 3 meses', 252: 'Aprox. 1 año' };
+      body.replaceChildren(...rows.map((scenario) => {
+        const row = document.createElement('tr');
+        [scenario.asset, friendlyHorizons[scenario.horizon_sessions] || scenario.horizon_label, scenario.historical_windows.toLocaleString('es-MX'), `${formatValue(scenario.q05_return_pct)}%`, `${formatValue(scenario.median_return_pct)}%`, `${formatValue(scenario.q95_return_pct)}%`, `${formatValue(scenario.negative_window_pct)}%`].forEach((value) => {
+          const cell = document.createElement('td');
+          cell.textContent = value;
+          row.append(cell);
+        });
+        return row;
+      }));
+    }
+
+    function renderScenarioCharts(rows) {
+      const container = document.getElementById('scenario-charts');
+      const grouped = Map.groupBy ? Map.groupBy(rows, (item) => item.asset) : rows.reduce((map, item) => {
+        if (!map.has(item.asset)) map.set(item.asset, []);
+        map.get(item.asset).push(item);
+        return map;
+      }, new Map());
+      container.replaceChildren();
+      if (!rows.length) return;
+      for (const [asset, scenarios] of grouped) {
+        const card = document.createElement('article');
+        card.className = 'scenario-chart-card';
+        const title = document.createElement('h3');
+        title.className = 'scenario-chart-title';
+        title.textContent = `${asset} · rangos de rendimientos históricos`;
+        const note = document.createElement('p');
+        note.className = 'scenario-chart-note';
+        note.textContent = 'La banda cubre del 5% al 95% de cambios observados. La línea central es la mediana: la mitad quedó arriba y la mitad abajo.';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 900 245');
+        svg.setAttribute('class', 'scenario-chart');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', `Rangos de escenarios históricos para ${asset}`);
+        const plot = { left: 68, right: 865, top: 28, bottom: 185 };
+        const extent = Math.max(5, ...scenarios.flatMap((item) => [Math.abs(item.q05_return_pct), Math.abs(item.q95_return_pct)])) * 1.12;
+        const x = (index) => plot.left + index * ((plot.right - plot.left) / Math.max(1, scenarios.length - 1));
+        const y = (value) => plot.bottom - ((value + extent) / (extent * 2)) * (plot.bottom - plot.top);
+        [-extent, 0, extent].forEach((tickValue) => {
+          const tickY = y(tickValue);
+          const guide = document.createElementNS(svgNS, 'line');
+          guide.setAttribute('x1', plot.left);
+          guide.setAttribute('x2', plot.right);
+          guide.setAttribute('y1', tickY);
+          guide.setAttribute('y2', tickY);
+          guide.setAttribute('class', tickValue === 0 ? 'scenario-zero' : 'scenario-axis');
+          const label = document.createElementNS(svgNS, 'text');
+          label.setAttribute('x', plot.left - 8);
+          label.setAttribute('y', tickY + 3);
+          label.setAttribute('text-anchor', 'end');
+          label.setAttribute('class', 'scenario-label');
+          label.textContent = `${tickValue > 0 ? '+' : ''}${formatValue(tickValue)}%`;
+          svg.append(guide, label);
+        });
+        const upper = scenarios.map((item, index) => `${x(index)},${y(item.q95_return_pct)}`).join(' ');
+        const lower = [...scenarios].reverse().map((item, reverseIndex) => {
+          const index = scenarios.length - 1 - reverseIndex;
+          return `${x(index)},${y(item.q05_return_pct)}`;
+        }).join(' ');
+        const band = document.createElementNS(svgNS, 'polygon');
+        band.setAttribute('points', `${upper} ${lower}`);
+        band.setAttribute('class', 'scenario-band');
+        const bandTitle = document.createElementNS(svgNS, 'title');
+        bandTitle.textContent = 'Sombreado: banda entre el percentil 5 y el percentil 95 de los cambios observados. No es una predicción.';
+        band.append(bandTitle);
+        svg.append(band);
+        scenarios.forEach((item, index) => {
+          const xPosition = x(index);
+          const rangeLine = document.createElementNS(svgNS, 'line');
+          rangeLine.setAttribute('x1', xPosition);
+          rangeLine.setAttribute('x2', xPosition);
+          rangeLine.setAttribute('y1', y(item.q95_return_pct));
+          rangeLine.setAttribute('y2', y(item.q05_return_pct));
+          rangeLine.setAttribute('class', 'scenario-range-line');
+          const point = document.createElementNS(svgNS, 'circle');
+          point.setAttribute('cx', xPosition);
+          point.setAttribute('cy', y(item.median_return_pct));
+          point.setAttribute('r', 6);
+          point.setAttribute('class', 'scenario-point');
+          point.setAttribute('tabindex', '0');
+          point.setAttribute('aria-label', `${item.horizon_label}: de ${formatValue(item.q05_return_pct)}% a ${formatValue(item.q95_return_pct)}%. Mediana ${formatValue(item.median_return_pct)}%.`);
+          const pointTitle = document.createElementNS(svgNS, 'title');
+          pointTitle.textContent = `Mediana ${formatValue(item.median_return_pct)}%; banda observada P5 ${formatValue(item.q05_return_pct)}% a P95 ${formatValue(item.q95_return_pct)}%. ${formatValue(item.negative_window_pct)}% de periodos terminaron abajo.`;
+          point.append(pointTitle);
+          const label = document.createElementNS(svgNS, 'text');
+          label.setAttribute('x', xPosition);
+          label.setAttribute('y', 207);
+          label.setAttribute('text-anchor', 'middle');
+          label.setAttribute('class', 'scenario-label');
+          label.textContent = { 21: '1 mes', 63: '3 meses', 252: '1 año' }[item.horizon_sessions] || item.horizon_label;
+          const valueLabel = document.createElementNS(svgNS, 'text');
+          valueLabel.setAttribute('x', xPosition);
+          valueLabel.setAttribute('y', 226);
+          valueLabel.setAttribute('text-anchor', 'middle');
+          valueLabel.setAttribute('class', 'scenario-label');
+          valueLabel.textContent = `Central ${formatValue(item.median_return_pct)}%`;
+          svg.append(rangeLine, point, label, valueLabel);
+        });
+        const medianPath = document.createElementNS(svgNS, 'polyline');
+        medianPath.setAttribute('points', scenarios.map((item, index) => `${x(index)},${y(item.median_return_pct)}`).join(' '));
+        medianPath.setAttribute('class', 'scenario-median-line');
+        svg.insertBefore(medianPath, svg.children[svg.children.length - scenarios.length * 4]);
+        card.append(title, note, svg);
+        container.append(card);
+      }
+    }
+
+    function formatValue(value) {
+      if (value === null || value === undefined || value === '') return '—';
+      if (typeof value === 'number') return new Intl.NumberFormat('es-MX', { maximumFractionDigits: 4 }).format(value);
+      return String(value);
+    }
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const lineChartState = { result: null, points: [], series: [] };
+
+    function renderLineChart(result = lineChartState.result) {
+      const svg = document.getElementById('price-line-chart');
+      const legend = document.getElementById('line-chart-legend');
+      const tooltip = document.getElementById('line-chart-tooltip');
+      if (!svg || !result) return;
+      lineChartState.result = result;
+
+      const assetSelect = document.getElementById('line-chart-asset');
+      const availableAssets = selectedAssets().filter((asset) => result.assets.includes(asset));
+      const previousAsset = assetSelect.value;
+      assetSelect.replaceChildren(...availableAssets.map((asset) => {
+        const option = document.createElement('option');
+        option.value = asset;
+        option.textContent = asset;
+        return option;
+      }));
+      assetSelect.value = previousAsset && availableAssets.includes(previousAsset)
+        ? previousAsset
+        : (availableAssets.find((asset) => asset !== 'S&P 500') || availableAssets[0] || '');
+
+      const period = document.getElementById('line-chart-period').value;
+      const maxDays = { '1m': 21, '3m': 63, '6m': 126, '1y': 252, max: Infinity }[period] || 252;
+      const normalized = document.getElementById('line-chart-mode').value === 'base100';
+      const chosenAssets = normalized && availableAssets.length > 1 ? availableAssets : [assetSelect.value].filter(Boolean);
+      assetSelect.disabled = normalized && availableAssets.length > 1;
+      document.getElementById('line-chart-asset-label').textContent = assetSelect.disabled ? 'Activos' : 'Activo';
+      const byAsset = new Map();
+      for (const asset of chosenAssets) {
+        const rows = result.rows.filter((row) => row.asset === asset)
+          .map((row) => ({
+            date: row.date,
+            value: Number(row.close),
+          }))
+          .filter((point) => point.date && Number.isFinite(point.value) && point.value > 0)
+          .sort((a, b) => a.date.localeCompare(b.date));
+        byAsset.set(asset, rows.slice(-maxDays));
+      }
+
+      let dates;
+      if (normalized && chosenAssets.length > 1) {
+        const dateSets = [...byAsset.values()].map((points) => new Set(points.map((point) => point.date)));
+        dates = [...dateSets[0]].filter((day) => dateSets.every((set) => set.has(day))).sort();
+        for (const [asset, points] of byAsset) {
+          const pointMap = new Map(points.map((point) => [point.date, point.value]));
+          byAsset.set(asset, dates.map((day) => ({ date: day, value: pointMap.get(day) })));
+        }
+      } else {
+        dates = [...(byAsset.get(chosenAssets[0]) || [])].map((point) => point.date);
+      }
+
+      svg.replaceChildren();
+      legend.replaceChildren();
+      if (!dates?.length || dates.length < 2) {
+        tooltip.textContent = 'No hay suficientes fechas coincidentes para dibujar esta comparación. Prueba otro periodo o consulta los datos.';
+        document.getElementById('line-chart-caption').textContent = 'No encontramos dos o más precios en común para graficar.';
+        lineChartState.points = [];
+        lineChartState.series = [];
+        return;
+      }
+
+      const series = [...byAsset.entries()].map(([asset, points], index) => {
+        const aligned = points;
+        const initial = aligned[0]?.value;
+        return {
+          asset,
+          index,
+          points: aligned.map((point) => ({
+            date: point.date,
+            raw: point.value,
+            value: normalized ? (point.value / initial) * 100 : point.value,
+          })),
+        };
+      });
+      const allValues = series.flatMap((item) => item.points.map((point) => point.value));
+      const rawMin = Math.min(...allValues);
+      const rawMax = Math.max(...allValues);
+      const padding = (rawMax - rawMin || Math.abs(rawMax) * 0.02 || 1) * 0.1;
+      const low = rawMin - padding;
+      const high = rawMax + padding;
+      const plot = { left: 82, right: 970, top: 28, bottom: 316 };
+      const x = (index) => plot.left + index * ((plot.right - plot.left) / (dates.length - 1));
+      const y = (value) => plot.bottom - ((value - low) / (high - low)) * (plot.bottom - plot.top);
+
+      for (let tick = 0; tick < 5; tick += 1) {
+        const fraction = tick / 4;
+        const value = high - fraction * (high - low);
+        const tickY = plot.top + fraction * (plot.bottom - plot.top);
+        const grid = document.createElementNS(svgNS, 'line');
+        grid.setAttribute('x1', plot.left);
+        grid.setAttribute('x2', plot.right);
+        grid.setAttribute('y1', tickY);
+        grid.setAttribute('y2', tickY);
+        grid.setAttribute('class', 'line-chart-grid');
+        const label = document.createElementNS(svgNS, 'text');
+        label.setAttribute('x', plot.left - 10);
+        label.setAttribute('y', tickY + 4);
+        label.setAttribute('text-anchor', 'end');
+        label.setAttribute('class', 'line-chart-axis');
+          label.textContent = normalized ? `${formatValue(value)}` : new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(value);
+        svg.append(grid, label);
+      }
+
+      const dateIndexes = [...new Set([0, Math.floor((dates.length - 1) / 2), dates.length - 1])];
+      for (const index of dateIndexes) {
+        const label = document.createElementNS(svgNS, 'text');
+        label.setAttribute('x', x(index));
+        label.setAttribute('y', 352);
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('class', 'line-chart-axis');
+        label.textContent = dates[index];
+        svg.append(label);
+      }
+
+      const colors = ['primary', 'secondary'];
+      series.forEach((item, index) => {
+        for (let pointIndex = 1; pointIndex < item.points.length; pointIndex += 1) {
+          const previous = item.points[pointIndex - 1];
+          const current = item.points[pointIndex];
+          const segment = document.createElementNS(svgNS, 'line');
+          segment.setAttribute('x1', x(pointIndex - 1));
+          segment.setAttribute('y1', y(previous.value));
+          segment.setAttribute('x2', x(pointIndex));
+          segment.setAttribute('y2', y(current.value));
+          segment.setAttribute('class', `line-chart-path ${colors[index % colors.length]} ${current.value >= previous.value ? 'positive' : 'negative'}`);
+          segment.setAttribute('role', 'img');
+          segment.setAttribute('aria-label', `${item.asset}, ${current.value >= previous.value ? 'subió' : 'bajó'} el ${current.date}`);
+          svg.append(segment);
+        }
+
+        const legendItem = document.createElement('span');
+        const swatch = document.createElement('i');
+        swatch.className = index ? 'secondary' : '';
+        const legendText = document.createElement('span');
+        const change = ((item.points.at(-1).raw / item.points[0].raw) - 1) * 100;
+        legendText.textContent = `${item.asset} · ${change >= 0 ? '+' : ''}${formatValue(change)}%`;
+        legendItem.append(swatch, legendText);
+        legend.append(legendItem);
+
+        const sampleStep = Math.max(1, Math.floor(item.points.length / 30));
+        item.points.forEach((point, pointIndex) => {
+          if (pointIndex % sampleStep !== 0 && pointIndex !== item.points.length - 1) return;
+          const marker = document.createElementNS(svgNS, 'circle');
+          marker.setAttribute('cx', x(pointIndex));
+          marker.setAttribute('cy', y(point.value));
+          marker.setAttribute('r', 3.5);
+          marker.setAttribute('class', 'line-chart-point');
+          marker.setAttribute('tabindex', '0');
+          marker.setAttribute('aria-label', `${item.asset}, ${point.date}, ${normalized ? `índice ${formatValue(point.value)} desde base 100` : `cierre ${formatValue(point.raw)}`}`);
+          const title = document.createElementNS(svgNS, 'title');
+          title.textContent = `${item.asset} · ${point.date} · ${normalized ? `Base 100: ${formatValue(point.value)}` : `Cierre: ${formatValue(point.raw)}`}`;
+          marker.append(title);
+          const updateTooltip = () => {
+            tooltip.textContent = `${item.asset} · ${point.date} · ${normalized ? `índice ${formatValue(point.value)} (inicio = 100)` : `cierre ${formatValue(point.raw)}`}`;
+          };
+          marker.addEventListener('mouseenter', updateTooltip);
+          marker.addEventListener('focus', updateTooltip);
+          marker.addEventListener('click', updateTooltip);
+          svg.append(marker);
+        });
+      });
+
+      const upLegend = document.createElement('span');
+      const upSwatch = document.createElement('i');
+      upSwatch.className = 'up';
+      upLegend.append(upSwatch, document.createTextNode('Subió ese día'));
+      const downLegend = document.createElement('span');
+      const downSwatch = document.createElement('i');
+      downSwatch.className = 'down';
+      downLegend.append(downSwatch, document.createTextNode('Bajó ese día'));
+      legend.append(upLegend, downLegend);
+
+      lineChartState.points = dates;
+      lineChartState.series = series;
+      tooltip.textContent = normalized
+        ? 'Comparación con base 100: todos los activos empiezan desde el mismo valor para comparar sus cambios, no sus precios por unidad.'
+        : `Precio de cierre de ${series[0].asset}. Pasa el cursor por los puntos para ver la fecha y el valor.`;
+      document.getElementById('line-chart-caption').textContent = normalized
+        ? `Comparación basada en ${dates.length} fechas en común. Base 100 al inicio del periodo.`
+        : `${series[0].asset} · precios de cierre observados · ${dates[0]} a ${dates.at(-1)}.`;
+    }
+
+    function renderChart(rows, patterns = activePatterns) {
+      lastRows = rows;
+      activePatterns = patterns;
+      const selector = document.getElementById('chart-asset');
+      const assets = [...new Set(rows.map((row) => row.asset))];
+      const previousAsset = selector.value;
+      selector.replaceChildren(...assets.map((asset) => {
+        const option = document.createElement('option');
+        option.value = asset;
+        option.textContent = asset;
+        return option;
+      }));
+      if (assets.includes(previousAsset)) selector.value = previousAsset;
+      const asset = selector.value || assets[0];
+      const points = rows.filter((row) => row.asset === asset && ['open', 'high', 'low', 'close'].every((key) => row[key] !== null && row[key] !== '' && Number.isFinite(Number(row[key]))))
+        .sort((a, b) => a.date.localeCompare(b.date)).slice(-90);
+      const patternsForAsset = patterns.filter((pattern) => pattern.asset === asset);
+      const candleLayer = document.getElementById('candle-layer');
+      const volumeLayer = document.getElementById('volume-layer');
+      const patternLayer = document.getElementById('pattern-layer');
+      const gridLayer = document.getElementById('price-grid');
+      const priceAxis = document.getElementById('price-axis');
+      const dateAxis = document.getElementById('date-axis');
+      candleLayer.replaceChildren();
+      volumeLayer.replaceChildren();
+      patternLayer.replaceChildren();
+      gridLayer.replaceChildren();
+      priceAxis.replaceChildren();
+      dateAxis.replaceChildren();
+      if (!points.length) {
+        document.getElementById('chart-caption').textContent = 'Selecciona un activo con historial disponible para ver sus velas.';
+        document.getElementById('chart-range').textContent = '';
+        return;
+      }
+      const values = [
+        ...points.flatMap((point) => [Number(point.high), Number(point.low)]),
+        ...patternsForAsset.flatMap((pattern) => [pattern.upper_start, pattern.lower_start, pattern.upper_boundary, pattern.lower_boundary]),
+      ];
+      const min = Math.min(...values);
+      const max = Math.max(...values);
+      const padding = (max - min || Math.abs(max) * .02 || 1) * .07;
+      const lower = min - padding;
+      const upper = max + padding;
+      const xStart = 82;
+      const xEnd = 965;
+      const yTop = 24;
+      const yBottom = 222;
+      const volumeTop = 254;
+      const volumeBottom = 310;
+      const y = (value) => yBottom - ((value - lower) / (upper - lower)) * (yBottom - yTop);
+      const slot = (xEnd - xStart) / points.length;
+      const bodyWidth = Math.max(2, Math.min(9, slot * .62));
+      const tickCount = 5;
+      for (let index = 0; index < tickCount; index += 1) {
+        const fraction = index / (tickCount - 1);
+        const tickY = yTop + fraction * (yBottom - yTop);
+        const tickValue = upper - fraction * (upper - lower);
+        const gridLine = document.createElementNS(svgNS, 'line');
+        gridLine.setAttribute('x1', xStart);
+        gridLine.setAttribute('x2', xEnd);
+        gridLine.setAttribute('y1', tickY);
+        gridLine.setAttribute('y2', tickY);
+        gridLine.setAttribute('class', 'chart-grid');
+        const label = document.createElementNS(svgNS, 'text');
+        label.setAttribute('x', xStart - 9);
+        label.setAttribute('y', tickY + 3);
+        label.setAttribute('text-anchor', 'end');
+        label.setAttribute('class', 'price-axis-label');
+        label.textContent = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 }).format(tickValue);
+        gridLayer.append(gridLine);
+        priceAxis.append(label);
+      }
+      const volumeValues = points.map((point) => Number(point.volume)).filter((volume) => Number.isFinite(volume) && volume > 0);
+      const maxVolume = Math.max(...volumeValues, 1);
+      points.forEach((point, index) => {
+        const x = xStart + slot * (index + .5);
+        const open = Number(point.open);
+        const close = Number(point.close);
+        const high = Number(point.high);
+        const low = Number(point.low);
+        const rising = close >= open;
+        const wick = document.createElementNS(svgNS, 'line');
+        wick.setAttribute('x1', x);
+        wick.setAttribute('x2', x);
+        wick.setAttribute('y1', y(high));
+        wick.setAttribute('y2', y(low));
+        wick.setAttribute('class', `candle-wick ${rising ? 'candle-up' : 'candle-down'}`);
+        const body = document.createElementNS(svgNS, 'rect');
+        const top = Math.min(y(open), y(close));
+        body.setAttribute('x', x - bodyWidth / 2);
+        body.setAttribute('y', top);
+        body.setAttribute('width', bodyWidth);
+        body.setAttribute('height', Math.max(1.3, Math.abs(y(open) - y(close))));
+        body.setAttribute('class', rising ? 'candle-up' : 'candle-down');
+        const title = document.createElementNS(svgNS, 'title');
+        title.textContent = `${point.date} · Abrió ${formatValue(open)} · Máximo ${formatValue(high)} · Mínimo ${formatValue(low)} · Cerró ${formatValue(close)}`;
+        body.append(title);
+        candleLayer.append(wick, body);
+        const volume = Number(point.volume);
+        if (Number.isFinite(volume) && volume > 0) {
+          const bar = document.createElementNS(svgNS, 'rect');
+          const barHeight = Math.max(1, (volume / maxVolume) * (volumeBottom - volumeTop));
+          bar.setAttribute('x', x - bodyWidth / 2);
+          bar.setAttribute('y', volumeBottom - barHeight);
+          bar.setAttribute('width', bodyWidth);
+          bar.setAttribute('height', barHeight);
+          bar.setAttribute('class', 'volume-bar');
+          const volumeTitle = document.createElementNS(svgNS, 'title');
+          volumeTitle.textContent = `${point.date} · Volumen ${formatValue(volume)}`;
+          bar.append(volumeTitle);
+          volumeLayer.append(bar);
+        }
+      });
+      const volumeDivider = document.createElementNS(svgNS, 'line');
+      volumeDivider.setAttribute('x1', xStart);
+      volumeDivider.setAttribute('x2', xEnd);
+      volumeDivider.setAttribute('y1', volumeTop - 8);
+      volumeDivider.setAttribute('y2', volumeTop - 8);
+      volumeDivider.setAttribute('class', 'chart-axis');
+      gridLayer.append(volumeDivider);
+      const volumeLabel = document.createElementNS(svgNS, 'text');
+      volumeLabel.setAttribute('x', 7);
+      volumeLabel.setAttribute('y', volumeTop + 12);
+      volumeLabel.setAttribute('class', 'price-axis-label');
+      volumeLabel.textContent = 'VOLUMEN';
+      priceAxis.append(volumeLabel);
+      [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])].forEach((index) => {
+        const label = document.createElementNS(svgNS, 'text');
+        const x = xStart + slot * (index + .5);
+        label.setAttribute('x', x);
+        label.setAttribute('y', 331);
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('class', 'date-axis-label');
+        label.textContent = points[index].date;
+        dateAxis.append(label);
+      });
+      patternsForAsset.forEach((pattern) => {
+        [
+          { start: pattern.upper_start, end: pattern.upper_boundary, label: `${pattern.pattern} · límite superior` },
+          { start: pattern.lower_start, end: pattern.lower_boundary, label: `${pattern.pattern} · límite inferior` },
+        ].forEach((boundary, index) => {
+          const line = document.createElementNS(svgNS, 'line');
+          const patternStart = Math.max(0, points.findIndex((point) => point.date >= pattern.start_date));
+          const patternEnd = Math.max(patternStart + 1, points.findIndex((point) => point.date >= pattern.end_date));
+          const patternStartX = xStart + slot * (patternStart + .5);
+          const patternEndX = xStart + slot * (Math.max(patternStart, patternEnd) + .5);
+          line.setAttribute('x1', patternStartX);
+          line.setAttribute('x2', patternEndX);
+          line.setAttribute('y1', y(boundary.start));
+          line.setAttribute('y2', y(boundary.end));
+          line.setAttribute('class', 'pattern-boundary');
+          const title = document.createElementNS(svgNS, 'title');
+          title.textContent = `${boundary.label}: ${formatValue(boundary.end)}. Estimación heurística, no recomendación.`;
+          line.append(title);
+          const label = document.createElementNS(svgNS, 'text');
+          label.setAttribute('x', patternEndX + 4);
+          label.setAttribute('y', y(boundary.end) + (index ? -3 : 12));
+          label.setAttribute('class', 'pattern-label');
+          label.textContent = boundary.label;
+          patternLayer.append(line, label);
+        });
+      });
+      document.getElementById('chart-caption').textContent = `${asset} · ${points.length} días de mercado · precios de apertura, máximo, mínimo y cierre${patternsForAsset.length ? ` · figura detectada: ${patternsForAsset[0].pattern}` : ''}`;
+      document.getElementById('chart-range').textContent = `${points[0].date} — ${points.at(-1).date}`;
+    }
+
+    function renderTable(rows) {
+      const columns = ['date', 'asset', 'ticker', 'open', 'high', 'low', 'close', 'adj_close', 'volume'];
+      const available = columns.filter((column) => rows.some((row) => Object.hasOwn(row, column)));
+      const labels = { date: 'Fecha', asset: 'Activo', ticker: 'Ticker', open: 'Apertura', high: 'Máximo', low: 'Mínimo', close: 'Cierre', adj_close: 'Cierre ajustado', volume: 'Volumen' };
+      document.getElementById('table-head').replaceChildren(...available.map((column) => {
+        const th = document.createElement('th');
+        th.textContent = labels[column] || column;
+        return th;
+      }));
+      const recent = [...rows].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 100);
+      const body = document.getElementById('table-body');
+      body.replaceChildren(...recent.map((row) => {
+        const tr = document.createElement('tr');
+        available.forEach((column) => {
+          const td = document.createElement('td');
+          td.textContent = formatValue(row[column]);
+          tr.append(td);
+        });
+        return tr;
+      }));
+      document.getElementById('empty-state').hidden = rows.length > 0;
+      document.getElementById('table-wrap').hidden = rows.length === 0;
+      document.getElementById('table-caption').textContent = rows.length ? `Mostrando las ${recent.length} filas más recientes; la descarga contiene el conjunto completo.` : 'No hay observaciones para mostrar en este periodo.';
+      document.getElementById('table-total').textContent = rows.length ? `${rows.length.toLocaleString('es-MX')} filas` : '';
+    }
+
+    async function queryMarketData(event) {
+      const userInitiated = Boolean(event);
+      if (event) event.preventDefault();
+      if (!selectedAssets().length) {
+        setStatus('Selecciona al menos un activo.', 'error');
+        return;
+      }
+      if (document.getElementById('start-date').value > document.getElementById('end-date').value) {
+        setStatus('La fecha inicial debe ser anterior o igual a la fecha final.', 'error');
+        return;
+      }
+      const submit = document.getElementById('refresh-button');
+      submit.disabled = true;
+      submit.textContent = 'Consultando…';
+      setStatus('Conectando con Yahoo Finance…');
+      exportButton.setAttribute('aria-disabled', 'true');
+      try {
+        const response = await fetch(`/api/data?${queryString()}`);
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Falló la consulta.');
+        lastResult = result;
+        renderTable(result.rows);
+        renderChart(result.rows, result.patterns || []);
+        renderLineChart(result);
+        document.getElementById('asset-count').textContent = String(result.assets.length).padStart(2, '0');
+        document.getElementById('row-count').textContent = result.count.toLocaleString('es-MX');
+        document.getElementById('updated-at').textContent = new Intl.DateTimeFormat('es-MX', { hour: '2-digit', minute: '2-digit' }).format(new Date(result.updated_at));
+        document.getElementById('source-name').textContent = result.source;
+        renderAccount(result.account);
+        const features = currentPlanFeatures();
+        renderReturns(result.returns);
+        renderRiskMetrics(result.risk_metrics);
+        renderPatterns(result.patterns, features.patterns);
+        renderScenarios(result.scenarios, features.scenarios);
+        setStatus(`${result.count.toLocaleString('es-MX')} observaciones recibidas de ${result.assets.join(', ')}.`, 'success');
+        updateExportLink();
+        if (userInitiated) showPage('analysis');
+      } catch (error) {
+        renderTable([]);
+        setStatus(error.message, 'error');
+      } finally {
+        submit.disabled = false;
+        submit.innerHTML = 'Consultar datos <span aria-hidden="true">↗</span>';
+      }
+    }
+
+    form.addEventListener('submit', queryMarketData);
+    document.getElementById('chart-asset').addEventListener('change', () => renderChart(lastRows, activePatterns));
+    ['line-chart-asset', 'line-chart-period', 'line-chart-mode'].forEach((id) => {
+      document.getElementById(id).addEventListener('change', () => renderLineChart());
+    });
+    const drawer = document.getElementById('side-drawer');
+    const menuButton = document.getElementById('menu-open');
+    function setDrawerOpen(open) {
+      document.body.classList.toggle('drawer-open', open);
+      drawer.setAttribute('aria-hidden', String(!open));
+      menuButton.setAttribute('aria-expanded', String(open));
+      if (open) document.getElementById('menu-close').focus();
+      else menuButton.focus();
+    }
+    menuButton.addEventListener('click', () => setDrawerOpen(true));
+    document.getElementById('menu-close').addEventListener('click', () => setDrawerOpen(false));
+    document.getElementById('drawer-backdrop').addEventListener('click', () => setDrawerOpen(false));
+    document.querySelectorAll('[data-page]').forEach((link) => link.addEventListener('click', (event) => {
+      event.preventDefault();
+      showPage(link.dataset.page);
+      setDrawerOpen(false);
+    }));
+    drawer.querySelectorAll('a:not([data-page])').forEach((link) => link.addEventListener('click', () => setDrawerOpen(false)));
+    window.addEventListener('popstate', syncPageFromHistory);
+    window.addEventListener('hashchange', syncPageFromHistory);
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && document.body.classList.contains('drawer-open')) setDrawerOpen(false);
+    });
+    document.getElementById('demo-plan-select').addEventListener('change', (event) => {
+      demoPlan = Object.hasOwn(previewPlanAccess, event.target.value) ? event.target.value : 'free';
+      localStorage.setItem('marketlens-demo-plan', demoPlan);
+      applyPlanPresentation();
+    });
+    document.getElementById('start-date').addEventListener('change', updateExportLink);
+    document.getElementById('end-date').addEventListener('change', updateExportLink);
+    document.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', async () => {
+      const email = document.getElementById('payer-email').value.trim();
+      if (!email) {
+        setBillingStatus('Escribe tu correo para continuar al checkout seguro de Mercado Pago.', 'error');
+        document.getElementById('payer-email').focus();
+        return;
+      }
+      button.disabled = true;
+      setBillingStatus('Creando la autorización mensual en Mercado Pago…');
+      try {
+        const response = await fetch('/api/billing/checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ plan_id: button.dataset.plan, email }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'No se pudo iniciar el checkout.');
+        location.assign(result.checkout_url);
+      } catch (error) {
+        setBillingStatus(error.message, 'error');
+        button.disabled = false;
+      }
+    }));
+    reportButton.addEventListener('click', (event) => {
+      const status = document.getElementById('report-status');
+      if (reportButton.getAttribute('aria-disabled') === 'true') {
+        event.preventDefault();
+        status.textContent = 'Selecciona entre 2 y 3 activos en Explorar el mercado.';
+        showPage('explore');
+        return;
+      }
+      if (document.getElementById('start-date').value > document.getElementById('end-date').value) {
+        event.preventDefault();
+        status.textContent = 'Revisa las fechas antes de generar el informe.';
+        showPage('explore');
+        return;
+      }
+      event.preventDefault();
+      const reportPanel = document.getElementById('inline-report');
+      const reportFrame = document.getElementById('inline-report-frame');
+      reportPanel.hidden = false;
+      status.textContent = 'Cargando informe dentro de MarketLens…';
+      reportFrame.onload = () => { status.textContent = 'Informe cargado. Puedes imprimirlo o guardarlo como PDF.'; };
+      reportFrame.src = reportButton.href;
+      reportPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    document.getElementById('inline-report-close').addEventListener('click', () => {
+      document.getElementById('inline-report').hidden = true;
+      document.getElementById('inline-report-frame').removeAttribute('src');
+      document.getElementById('report-status').textContent = '';
+    });
+    document.getElementById('inline-report-print').addEventListener('click', () => {
+      const frame = document.getElementById('inline-report-frame');
+      try { frame.contentWindow.print(); }
+      catch (error) { document.getElementById('report-status').textContent = 'Usa la opción Imprimir dentro del informe.'; }
+    });
+    exportButton.addEventListener('click', (event) => {
+      event.preventDefault();
+      if (exportButton.getAttribute('aria-disabled') === 'true') {
+        setExportStatus('Selecciona al menos un activo antes de exportar.', 'error');
+      } else {
+        setExportStatus('Preparando CSV con los datos del proveedor…');
+        fetch(exportButton.href).then(async (response) => {
+          if (!response.ok) {
+            const result = await response.json();
+            if (result.account) renderAccount(result.account);
+            const error = new Error(result.error || 'No se pudo preparar el archivo CSV.');
+            error.code = response.status;
+            throw error;
+          }
+          const blob = await response.blob();
+          const downloadUrl = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = downloadUrl;
+          link.download = response.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/)?.[1] || 'marketlens_datos.csv';
+          link.click();
+          URL.revokeObjectURL(downloadUrl);
+          setExportStatus('CSV descargado con los datos consultados.', 'success');
+          await loadAccount();
+        }).catch((error) => {
+          if (error.code === 429) {
+            setBillingStatus(error.message, 'error');
+            showPage('plans');
+          } else {
+            setExportStatus(error.message, 'error');
+          }
+        });
+      }
+    });
+    showPage(pageFromLocation(), false);
+    Promise.all([loadAssets(), loadAccount()]).then(() => queryMarketData()).catch((error) => setStatus(error.message, 'error'));
+    loadMovers();
+    loadFeatured();
+  </script>
+</body>
+</html>
