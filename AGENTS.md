@@ -7,8 +7,8 @@
 
 ## Core user flow
 1. Default assets and ticker fallbacks are configured in `ASSET_TICKERS`; users can also search Yahoo Finance and add other symbols.
-2. The app fetches historical market data from a free third-party source (Yahoo Finance via yfinance), cached in memory for 15 minutes.
-3. Data is normalized and cleaned into a consistent structure, including each instrument's quote currency.
+2. The app fetches historical market data from a free third-party source (Yahoo Finance via yfinance), cached in memory for 15 minutes. If the provider fails, or `MARKETLENS_OFFLINE=true`, it serves a saved copy (`snapshots/`, refreshed with `update_snapshots.py`) and says so.
+3. Data is normalized and cleaned into a consistent structure, including each instrument's quote currency. Users may convert all prices to MXN or USD with daily Yahoo Finance exchange rates.
 4. The cleaned data is exported to CSV (web) or CSV/XLS (standalone script).
 5. The exported data can support the user's later review of trends, historical performance, and asset comparisons.
 
@@ -26,7 +26,8 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - The comparison report is available to every plan, with the same gates: free sees the base-100 chart; Basic adds cumulative return and CAGR; Intermediate/Advanced add volatility, maximum drawdown and Sharpe.
 - Pattern annotations and historical scenarios are descriptive only, not forecasts or personalized investment recommendations.
 - A server-controlled `MARKETLENS_DEMO=true` preview lets reviewers simulate each plan's feature visibility locally; it does not change subscription state, quotas, checkout, or payment status.
-- Proposed feature gates: free = historical data/candles; Basic = cumulative/annualized returns; Intermediate = patterns, historical scenarios, and full risk metrics; Advanced inherits Intermediate features and has unlimited exports.
+- Proposed feature gates: free = historical data/candles, currency conversion and saved comparisons (with an account); Basic = cumulative/annualized returns, inflation-adjusted returns and the "if you had invested" simulator; Intermediate = patterns, historical scenarios, full risk metrics (Sharpe/Sortino/alpha over CETES or T-bill) and the correlation table; Advanced inherits Intermediate features and has unlimited exports.
+- Users can change their password (other sessions are signed out) or delete their account and saved comparisons; both require the current password.
 
 ## Approved base-case unit economics
 - CAC = MXN 3,000
@@ -47,6 +48,7 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - pandas, numpy
 - yfinance (free Yahoo Finance data; no paid market-data API)
 - xlwt (standalone XLS export); openpyxl is listed but not imported
+- Free reference data without API keys: FRED (CETES and 3-month T-bill rates) and the IMF data API (Mexican and US CPI), fetched with curl_cffi (installed with yfinance)
 - Python standard library: `http.server` (local web server), `sqlite3` (accounts, sessions, quotas and subscriptions), `hashlib` (PBKDF2 password hashing)
 - Mercado Pago subscriptions, driven by signed webhooks (no cost beyond Mercado Pago's commission on successful payments)
 - Versions are pinned in `market_data_exports/requirements.txt`
@@ -55,6 +57,7 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - Yahoo Finance data is not licensed for commercial redistribution; selling exports requires a licensed data source.
 - Accounts have no email verification or password reset yet. Anonymous visitors are still identified by a browser cookie, so an anonymous quota can be reset by clearing cookies.
 - Only CSV exports count toward the quota; the on-screen data table is not metered.
+- The CETES series is a monthly average and CPI is published with a lag of one to two months; the app states the last month used.
 
 ## Out-of-scope functionality
 - Custody of client funds

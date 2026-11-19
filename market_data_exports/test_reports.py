@@ -7,6 +7,20 @@ from unittest.mock import patch
 import pandas as pd
 
 from analytics import historical_scenarios
+import reference_data
+
+_offline = patch("reference_data._fetch_live", side_effect=OSError("no network in tests"))
+
+
+def setUpModule() -> None:
+    _offline.start()
+    reference_data.clear_cache()
+
+
+def tearDownModule() -> None:
+    _offline.stop()
+    reference_data.clear_cache()
+
 from reports import build_comparison_report, render_report_html
 
 

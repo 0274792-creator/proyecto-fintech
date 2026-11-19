@@ -28,7 +28,8 @@ def asset_color_index(report: dict, asset_name: str) -> int:
 
 
 def build_comparison_report(
-    raw: pd.DataFrame, selected_assets: list[str], requested_start: str, requested_end: str
+    raw: pd.DataFrame, selected_assets: list[str], requested_start: str, requested_end: str,
+    risk_free_rates: dict[str, float] | None = None, fx_notes: list[dict] | None = None,
 ) -> dict:
     """Create a deterministic, serializable report from observed market prices."""
     assets = list(dict.fromkeys(selected_assets))
@@ -76,9 +77,10 @@ def build_comparison_report(
         .reset_index()
     )
     long_form["date"] = long_form["date"].dt.strftime("%Y-%m-%d")
+    long_form["currency"] = long_form["asset"].map(currencies)
     risk_lookup = {
         metric["asset"]: metric
-        for metric in comprehensive_risk_metrics(long_form)
+        for metric in comprehensive_risk_metrics(long_form, risk_free_rates=risk_free_rates)
     }
 
     normalized = prices.div(prices.iloc[0]).mul(100)
@@ -97,7 +99,7 @@ def build_comparison_report(
             "cagr_pct": info.get("cagr_pct"),
             "annualized_volatility_pct": info.get("annualized_volatility_pct"),
             "max_drawdown_pct": info.get("max_drawdown_pct"),
-            "sharpe_ratio_rf0": info.get("sharpe_ratio_rf0"),
+            "sharpe_ratio": info.get("sharpe_ratio"),
             "observations": int(len(prices)),
         })
 
@@ -124,6 +126,11 @@ def build_comparison_report(
         "short_sample": len(prices) < 30,
         "mixed_currencies": mixed_currencies(currencies.values()),
         "unknown_currency": any(value is None for value in currencies.values()),
+        "risk_free_rates": {
+            currency: rate for currency, rate in (risk_free_rates or {}).items()
+            if currency in set(currencies.values())
+        },
+        "converted": [note for note in (fx_notes or []) if note.get("status") == "converted"],
     }
 
 
@@ -248,7 +255,7 @@ def render_report_html(report: dict, access: dict | None = None) -> str:
         if show_risk:
             cells.append(f"<td>{_pct(asset['annualized_volatility_pct'])}</td>")
             cells.append(f"<td>{_pct(asset['max_drawdown_pct'], signed=True)}</td>")
-            cells.append(f"<td>{_num(asset['sharpe_ratio_rf0'])}</td>")
+            cells.append(f"<td>{_num(asset['sharpe_ratio'])}</td>")
         comparison_rows.append("<tr>" + "".join(cells) + "</tr>")
 
     header_cells = ["<th>Activo</th>"]
@@ -305,6 +312,20 @@ def render_report_html(report: dict, access: dict | None = None) -> str:
             '<p class="note">No se pudo confirmar la moneda de cotización de todos los activos. '
             "Si cotizan en monedas distintas, la comparación incluye el efecto del tipo de cambio.</p>"
         )
+    rates = report.get("risk_free_rates") or {}
+    sharpe_note = (
+        "El Sharpe descuenta la tasa libre de riesgo promedio del periodo: "
+        + ", ".join(f"{escape(code)} {rate:.2f}% anual ({'CETES' if code == 'MXN' else 'T-bill de EE. UU.'})"
+                    for code, rate in sorted(rates.items()))
+        + "."
+        if rates else "El Sharpe supone una tasa libre de riesgo de 0%."
+    )
+    if report.get("converted"):
+        short += (
+            '<p class="note"><strong>Conversión cambiaria:</strong> '
+            + escape(" ".join(note["message"] for note in report["converted"]))
+            + "</p>"
+        )
     if show_returns or show_risk:
         table_section = f"""<section aria-labelledby="table-heading">
 <h2 id="table-heading">Rendimiento y riesgo comparados</h2>
@@ -312,7 +333,7 @@ def render_report_html(report: dict, access: dict | None = None) -> str:
 <thead><tr>{''.join(header_cells)}</tr></thead>
 <tbody>{''.join(comparison_rows)}</tbody>
 </table></div>
-<p class="note">El rendimiento y el CAGR son variaciones históricas del precio. La volatilidad mide cambios diarios anualizados y la caída máxima refleja la mayor caída desde un máximo previo. El Sharpe supone una tasa libre de riesgo de 0%.</p>
+<p class="note">El rendimiento y el CAGR son variaciones históricas del precio. La volatilidad mide cambios diarios anualizados y la caída máxima refleja la mayor caída desde un máximo previo. {sharpe_note}</p>
 {locked_note}
 </section>"""
     else:

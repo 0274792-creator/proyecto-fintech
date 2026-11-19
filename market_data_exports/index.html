@@ -481,6 +481,34 @@
     .auth-hint { margin: -4px 0 0; color: var(--quiet); font-size: 11px; line-height: 1.5; }
     .auth-submit { width: 100%; min-height: 46px; }
     .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+    /* v2.2: currency, saved comparisons, inflation, simulator, correlations, account settings */
+    .currency-field { display: grid; gap: 8px; margin-top: 14px; }
+    .saved-panel { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #07080d; }
+    .saved-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .saved-head strong { font-size: 13px; }
+    .saved-form { display: flex; flex-wrap: wrap; gap: 8px; }
+    .saved-form input { min-width: 220px; }
+    .saved-list { display: grid; gap: 8px; margin-top: 12px; }
+    .saved-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid #23242b; border-radius: 10px; }
+    .saved-load { flex: 1; display: grid; gap: 3px; padding: 0; border: 0; color: var(--ink); background: none; text-align: left; font: inherit; }
+    .saved-load strong { font-size: 12px; }
+    .saved-load small { color: var(--muted); font-size: 10px; }
+    .saved-delete { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; color: var(--muted); background: none; font-size: 10px; }
+    .notice { margin-top: 10px; padding: 10px 12px; border: 1px solid rgba(245,194,122,.35); border-radius: 10px; color: #f5d7a8; background: rgba(245,194,122,.06); font-size: 11px; line-height: 1.5; }
+    .simulator { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 18px; color: var(--muted); font-size: 12px; }
+    .simulator input { width: 140px; }
+    .sim-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; width: 100%; }
+    .sim-card { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #07080d; }
+    .sim-card strong { display: block; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+    .sim-card span { display: block; margin-top: 4px; font-size: 10px; line-height: 1.5; }
+    .correlation-wrap { margin-top: 18px; padding: 17px; border: 1px solid var(--line); border-radius: 12px; background: #07080d; }
+    .correlation-table { min-width: 0; }
+    .correlation-table td { text-align: center; font-variant-numeric: tabular-nums; }
+    .account-settings { margin-top: 4px; }
+    .settings-body { display: grid; gap: 16px; padding-top: 14px; }
+    .settings-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .danger-zone { padding-top: 12px; border-top: 1px solid #2a2b33; }
+    .button.danger { border-color: rgba(255,155,155,.5); color: #ffb3b3; background: transparent; }
     .account-summary { display: grid; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.03); }
     .account-summary strong { font-size: 15px; }
     .account-summary span { color: var(--muted); font-size: 12px; }
@@ -758,6 +786,15 @@
               <label><span class="field-label" style="font-size:9px;letter-spacing:.7px">Desde</span><input class="date-input" id="start-date" type="date" required></label>
               <label><span class="field-label" style="font-size:9px;letter-spacing:.7px">Hasta</span><input class="date-input" id="end-date" type="date" required></label>
             </div>
+            <div class="currency-field">
+              <span class="field-label" id="display-currency-label">Ver precios en</span>
+              <select class="date-input" id="display-currency" aria-labelledby="display-currency-label">
+                <option value="">Moneda original de cada activo</option>
+                <option value="MXN">Pesos mexicanos (MXN)</option>
+                <option value="USD">Dólares (USD)</option>
+              </select>
+              <span class="hint">Convierte con el tipo de cambio de cada día para comparar activos de México y EE. UU. de forma justa.</span>
+            </div>
           </div>
         </div>
         <div class="actions">
@@ -766,8 +803,20 @@
             <button class="button secondary" id="refresh-button" type="submit">Mostrar mi análisis <span aria-hidden="true">↗</span></button>
           </div>
           <div id="status" class="status" role="status" aria-live="polite"></div>
+          <div id="data-notice" class="notice" hidden></div>
         </div>
       </form>
+      <section class="saved-panel" aria-labelledby="saved-heading">
+        <div class="saved-head">
+          <strong id="saved-heading">Mis comparaciones</strong>
+          <form class="saved-form" id="saved-form">
+            <input class="date-input" id="saved-name" maxlength="60" placeholder="Nombre, p. ej. Tecnología vs oro" aria-label="Nombre de la comparación">
+            <button class="button secondary" type="submit" id="save-comparison">Guardar selección</button>
+          </form>
+        </div>
+        <div class="saved-list" id="saved-list"><p class="hint">Inicia sesión para guardar tus comparaciones y volver a ellas en cualquier navegador.</p></div>
+        <p class="status" id="saved-status" role="status" aria-live="polite"></p>
+      </section>
     </section>
 
     <section class="featured-panel" aria-labelledby="featured-heading">
@@ -882,11 +931,17 @@
       <p class="section-description">Comparan el rendimiento y los movimientos de cada activo durante el periodo elegido. El S&amp;P 500 funciona como referencia; lo consultamos para comparar aunque no lo marques.</p>
       <p class="plain-intro">Verás primero dos comparaciones gráficas. Si quieres los nombres y cálculos técnicos, abre la tabla completa.</p>
       <div class="risk-charts" id="risk-charts"></div>
+      <div class="correlation-wrap" id="correlation-wrap" hidden>
+        <h3 class="risk-chart-title">¿Se mueven juntos? Correlación de los cambios diarios</h3>
+        <p class="hint" style="margin-top:6px">1 = se movieron igual · 0 = sin relación · −1 = en sentido opuesto. Combinar activos con correlación baja suele suavizar las caídas de un portafolio; no es una recomendación.</p>
+        <div class="table-wrap"><table class="returns-table correlation-table" id="correlation-table"></table></div>
+        <p class="hint" id="correlation-note"></p>
+      </div>
       <details class="help-details" id="risk-table-details">
         <summary>Ver la tabla técnica completa y cómo se calcula</summary>
-        <div class="locked-metrics" id="metrics-assumptions">Usamos precios ajustados cuando están disponibles y suponemos 252 días de mercado por año. Algunas medidas suponen una tasa de referencia de 0%. No incluimos comisiones, impuestos ni inflación. Beta aparece como “N/D” si faltan fechas coincidentes con el S&amp;P 500.</div>
+        <div class="locked-metrics" id="metrics-assumptions">Usamos precios ajustados cuando están disponibles y suponemos 252 días de mercado por año. Sharpe, Sortino y alfa descuentan la tasa libre de riesgo de la moneda de cada activo (CETES para MXN, T-bill a 3 meses para USD). No incluimos comisiones ni impuestos. Beta aparece como “N/D” si faltan fechas coincidentes con el S&amp;P 500.</div>
         <div class="table-wrap" id="risk-metrics-wrap" hidden>
-          <table class="returns-table full-metrics-table"><thead><tr><th title="Instrumento consultado">Activo</th><th title="Fechas disponibles en la consulta">Periodo</th><th title="Días de mercado usados">Días con datos</th><th title="Cambio total desde el inicio hasta el final">Cambio total</th><th title="Promedio anual compuesto aproximado">Rendimiento anual compuesto</th><th title="Tamaño típico de los cambios; no dice su dirección">Variación anual habitual</th><th title="Rendimiento relativo a la variación, con tasa de referencia de 0%">Sharpe simplificado</th><th title="Rendimiento relativo principalmente a las caídas, con tasa de referencia de 0%">Sortino simplificado</th><th title="Mayor bajada desde un máximo hasta un mínimo posterior">Mayor caída</th><th title="Duración más larga de una etapa por debajo de un máximo previo">Días bajo un máximo anterior</th><th title="Qué tanto se movió frente al S&P 500">Sensibilidad vs S&amp;P 500</th><th title="Diferencia anual estimada frente al movimiento del benchmark">Diferencia anual estimada</th><th title="Pérdida diaria que históricamente no se superó en 95 de cada 100 días">Pérdida diaria histórica (95%)</th><th title="Promedio de las pérdidas dentro del 5% de peores días">Pérdida promedio en el 5% de peores días</th><th title="Porcentaje de días en que cerró al alza">Días que subió</th><th title="Mejor cambio de un día observado">Mejor día</th><th title="Peor cambio de un día observado">Peor día</th></tr></thead><tbody id="risk-metrics-body"><tr><td colspan="17">Consulta datos para calcular las métricas históricas.</td></tr></tbody></table>
+          <table class="returns-table full-metrics-table"><thead><tr><th title="Instrumento consultado">Activo</th><th title="Fechas disponibles en la consulta">Periodo</th><th title="Días de mercado usados">Días con datos</th><th title="Cambio total desde el inicio hasta el final">Cambio total</th><th title="Promedio anual compuesto aproximado">Rendimiento anual compuesto</th><th title="Tamaño típico de los cambios; no dice su dirección">Variación anual habitual</th><th title="Rendimiento extra sobre la tasa libre de riesgo (CETES o T-bill) por unidad de variación">Sharpe</th><th title="Rendimiento extra sobre la tasa libre de riesgo por unidad de caída">Sortino</th><th title="Tasa libre de riesgo promedio del periodo usada en Sharpe, Sortino y alfa">Tasa libre de riesgo</th><th title="Mayor bajada desde un máximo hasta un mínimo posterior">Mayor caída</th><th title="Duración más larga de una etapa por debajo de un máximo previo">Días bajo un máximo anterior</th><th title="Qué tanto se movió frente al S&P 500">Sensibilidad vs S&amp;P 500</th><th title="Diferencia anual estimada frente al movimiento del benchmark">Diferencia anual estimada</th><th title="Pérdida diaria que históricamente no se superó en 95 de cada 100 días">Pérdida diaria histórica (95%)</th><th title="Promedio de las pérdidas dentro del 5% de peores días">Pérdida promedio en el 5% de peores días</th><th title="Porcentaje de días en que cerró al alza">Días que subió</th><th title="Mejor cambio de un día observado">Mejor día</th><th title="Peor cambio de un día observado">Peor día</th></tr></thead><tbody id="risk-metrics-body"><tr><td colspan="18">Consulta datos para calcular las métricas históricas.</td></tr></tbody></table>
         </div>
       </details>
       <p class="plan-alert">Los indicadores de riesgo tienen limitaciones: el desempeño histórico no garantiza resultados futuros.</p>
@@ -895,14 +950,21 @@
     <section class="advanced-section" id="returns-section" aria-labelledby="returns-heading" hidden>
       <h2 id="returns-heading">Rendimiento del periodo · Básico y superior</h2>
       <p class="section-description">Cuánto habría cambiado el precio entre las fechas elegidas. “Equivalente anual” ayuda a comparar periodos de distinta duración; no significa que ese rendimiento vaya a repetirse.</p>
-      <div class="table-wrap"><table class="returns-table"><thead><tr><th>Activo</th><th>Desde</th><th>Hasta</th><th>Cambio en el periodo</th><th>Equivalente anual aproximado</th><th>Precio usado</th></tr></thead><tbody id="returns-body"><tr><td colspan="6">Consulta los datos para calcular el rendimiento.</td></tr></tbody></table></div>
+      <div class="table-wrap"><table class="returns-table"><thead><tr><th>Activo</th><th>Desde</th><th>Hasta</th><th>Cambio en el periodo</th><th>Equivalente anual aproximado</th><th title="Inflación al consumidor de la moneda del activo en el periodo">Inflación del periodo</th><th title="Cambio del precio descontando la inflación">Rendimiento real</th><th>Precio usado</th></tr></thead><tbody id="returns-body"><tr><td colspan="8">Consulta los datos para calcular el rendimiento.</td></tr></tbody></table></div>
+      <div class="simulator">
+        <label for="sim-amount">Si hubieras invertido</label>
+        <input class="date-input" id="sim-amount" type="number" min="1" step="100" value="10000" inputmode="decimal">
+        <span>en cada activo al inicio del periodo, hoy tendrías:</span>
+        <div class="sim-results" id="sim-results"></div>
+      </div>
+      <p class="hint" style="margin-top:10px">Simulación histórica sin comisiones, impuestos ni dividendos fuera del precio ajustado. No predice resultados futuros.</p>
     </section>
     </section>
 
     <section class="app-page" id="page-charts" data-page-section="charts" aria-labelledby="charts-heading">
     <div class="page-heading"><div class="eyebrow">PASO 3 · VISUALIZACIÓN</div><h1 id="charts-heading">Gráficas</h1><p>Observa la evolución de precios y el comportamiento en cada jornada. Cambia el activo o el periodo para ver otro tramo histórico.</p></div>
     <section class="line-chart-panel" aria-labelledby="line-chart-heading">
-      <div class="chart-head"><div><h2 class="chart-title" id="line-chart-heading">Evolución del precio de cierre</h2><p class="chart-subtitle" id="line-chart-caption">La línea conecta los cierres reales del activo seleccionado.</p></div><div class="chart-options"><label id="line-chart-asset-label" for="line-chart-asset">Activo</label><select class="chart-select" id="line-chart-asset" aria-label="Activo que se muestra en la gráfica de líneas"></select><label for="line-chart-period">Periodo</label><select class="chart-select" id="line-chart-period" aria-label="Periodo de la gráfica de líneas"><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1y" selected>1 año</option><option value="max">Todo</option></select><label for="line-chart-mode">Mostrar</label><select class="chart-select" id="line-chart-mode" aria-label="Tipo de comparación"><option value="price">Precio</option><option value="base100">Comparar desde 100</option></select></div></div>
+      <div class="chart-head"><div><h2 class="chart-title" id="line-chart-heading">Evolución del precio de cierre</h2><p class="chart-subtitle" id="line-chart-caption">La línea conecta los cierres reales del activo seleccionado.</p></div><div class="chart-options"><label id="line-chart-asset-label" for="line-chart-asset">Activo</label><select class="chart-select" id="line-chart-asset" aria-label="Activo que se muestra en la gráfica de líneas"></select><label for="line-chart-period">Periodo</label><select class="chart-select" id="line-chart-period" aria-label="Periodo de la gráfica de líneas"><option value="1m">1 mes</option><option value="3m">3 meses</option><option value="6m">6 meses</option><option value="1y">1 año</option><option value="max" selected>Todo el periodo consultado</option></select><label for="line-chart-mode">Mostrar</label><select class="chart-select" id="line-chart-mode" aria-label="Tipo de comparación"><option value="price">Precio</option><option value="base100">Comparar desde 100</option></select></div></div>
       <div class="comparison-legend" id="line-chart-legend"></div>
       <svg class="line-chart" id="price-line-chart" viewBox="0 0 1000 380" preserveAspectRatio="none" role="img" aria-label="Gráfica histórica de precios de cierre"></svg>
       <p class="line-chart-tooltip" id="line-chart-tooltip" aria-live="polite">Al seleccionar un punto podrás ver la fecha y el precio consultado.</p>
@@ -997,6 +1059,21 @@
         <p class="dialog-copy">Tu sesión dura 30 días en este navegador. Al cerrar sesión, este navegador vuelve al plan Gratis como visitante.</p>
         <p class="status" id="account-panel-status" role="status" aria-live="polite"></p>
         <div class="dialog-actions"><button class="button secondary" type="button" id="account-logout">Cerrar sesión</button><button class="button" type="button" id="account-plans">Ver planes</button></div>
+        <details class="help-details account-settings" style="grid-column:1 / -1">
+          <summary>Seguridad de la cuenta</summary>
+          <div class="settings-body">
+            <form id="password-form" class="settings-form" novalidate>
+              <label class="auth-field"><span>Contraseña actual</span><input id="pw-current" type="password" autocomplete="current-password" maxlength="128"></label>
+              <label class="auth-field"><span>Nueva contraseña (8+ caracteres)</span><input id="pw-new" type="password" autocomplete="new-password" minlength="8" maxlength="128"></label>
+              <div class="dialog-actions"><button class="button secondary" type="submit">Cambiar contraseña</button></div>
+            </form>
+            <form id="delete-form" class="settings-form danger-zone" novalidate>
+              <label class="auth-field"><span>Eliminar mi cuenta: escribe tu contraseña</span><input id="delete-password" type="password" autocomplete="current-password" maxlength="128"></label>
+              <div class="dialog-actions"><button class="button danger" type="submit">Eliminar cuenta</button></div>
+            </form>
+            <p class="status" id="settings-status" role="status" aria-live="polite"></p>
+          </div>
+        </details>
       </div>
     </dialog>
     <dialog class="lux-dialog" id="plan-dialog" aria-labelledby="plan-dialog-title">
@@ -1074,6 +1151,8 @@
         start: document.getElementById('start-date').value,
         end: document.getElementById('end-date').value,
       });
+      const currency = document.getElementById('display-currency').value;
+      if (currency) params.set('currency', currency);
       return params.toString();
     }
 
@@ -1118,7 +1197,9 @@
     }
 
     function renderAccount(account) {
+      const userChanged = activeAccount?.user?.username !== account?.user?.username;
       activeAccount = account;
+      if (userChanged) loadSaved();
       document.getElementById('current-plan').textContent = `Plan ${account.plan_name}`;
       const limit = account.downloads_limit === null ? 'ilimitadas' : account.downloads_limit;
       const remaining = account.downloads_remaining === null ? 'sin límite mensual' : `${account.downloads_remaining} restantes`;
@@ -1795,7 +1876,7 @@
       if (!rows.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 17;
+        cell.colSpan = 18;
         cell.textContent = 'No hay suficientes observaciones válidas para calcular las métricas.';
         row.append(cell);
         body.replaceChildren(row);
@@ -1810,12 +1891,13 @@
           percent(metric.cumulative_return_pct),
           percent(metric.cagr_pct),
           percent(metric.annualized_volatility_pct),
-          ratio(metric.sharpe_ratio_rf0),
-          ratio(metric.sortino_ratio_rf0),
+          ratio(metric.sharpe_ratio),
+          ratio(metric.sortino_ratio),
+          `${formatValue(metric.risk_free_rate_pct ?? 0)}%${metric.currency ? ` ${metric.currency}` : ''}`,
           percent(metric.max_drawdown_pct),
           `${formatValue(metric.longest_drawdown_sessions)} sesiones`,
           metric.beta_vs_benchmark === null ? (metric.asset === 'S&P 500' ? 'Benchmark' : `N/D (${metric.benchmark_observations ?? 0}/30 datos coincidentes)`) : formatValue(metric.beta_vs_benchmark),
-          metric.alpha_annualized_rf0_pct === null ? 'N/D' : percent(metric.alpha_annualized_rf0_pct),
+          metric.alpha_annualized_pct === null ? 'N/D' : percent(metric.alpha_annualized_pct),
           percent(metric.historical_var_95_1d_pct),
           percent(metric.historical_cvar_95_1d_pct),
           percent(metric.positive_days_pct),
@@ -1920,7 +2002,7 @@
       if (!rows.length) {
         const row = document.createElement('tr');
         const cell = document.createElement('td');
-        cell.colSpan = 6;
+        cell.colSpan = 8;
         cell.textContent = 'No hay suficientes observaciones para calcular el rendimiento.';
         row.append(cell);
         body.replaceChildren(row);
@@ -1928,7 +2010,11 @@
       }
       body.replaceChildren(...rows.map((item) => {
         const row = document.createElement('tr');
-        [item.asset, item.start_date, item.end_date, `${formatValue(item.cumulative_return_pct)}%`, `${formatValue(item.annualized_return_pct)}%`, item.price_basis === 'adj_close' ? 'Cierre ajustado' : 'Cierre'].forEach((value) => {
+        const inflation = item.inflation
+          ? `${formatValue(item.inflation.inflation_pct)}%${item.inflation.partial ? ` (hasta ${item.inflation.through_month})` : ''}`
+          : 'N/D';
+        const real = item.real_return_pct === null || item.real_return_pct === undefined ? 'N/D' : `${formatValue(item.real_return_pct)}%`;
+        [item.asset, item.start_date, item.end_date, `${formatValue(item.cumulative_return_pct)}%`, `${formatValue(item.annualized_return_pct)}%`, inflation, real, item.price_basis === 'adj_close' ? 'Cierre ajustado' : 'Cierre'].forEach((value) => {
           const cell = document.createElement('td');
           cell.textContent = value;
           row.append(cell);
@@ -2479,6 +2565,212 @@
       document.getElementById('table-total').textContent = rows.length ? `${rows.length.toLocaleString('es-MX')} filas` : '';
     }
 
+    function money(value, currency) {
+      if (!Number.isFinite(value)) return 'N/D';
+      if (!currency) return formatValue(value);
+      try {
+        return new Intl.NumberFormat('es-MX', { style: 'currency', currency, currencyDisplay: 'code', maximumFractionDigits: 0 }).format(value);
+      } catch (error) {
+        return `${formatValue(value)} ${currency || ''}`;
+      }
+    }
+
+    function renderSimulator() {
+      const box = document.getElementById('sim-results');
+      const amount = Number(document.getElementById('sim-amount').value);
+      const rows = lastResult?.returns || [];
+      if (!rows.length || !(amount > 0)) { box.replaceChildren(); return; }
+      box.replaceChildren(...rows.map((item) => {
+        const currency = lastResult.currencies?.[item.asset] || '';
+        const card = document.createElement('div');
+        card.className = 'sim-card';
+        const title = document.createElement('span');
+        title.textContent = `${item.asset} · desde ${item.start_date}`;
+        title.style.color = assetColor(item.asset);
+        const value = document.createElement('strong');
+        value.textContent = money(amount * (1 + item.cumulative_return_pct / 100), currency);
+        const detail = document.createElement('span');
+        const realValue = Number.isFinite(item.real_return_pct) ? money(amount * (1 + item.real_return_pct / 100), currency) : null;
+        detail.textContent = realValue
+          ? `Con el poder de compra del inicio: ${realValue}`
+          : 'Sin dato de inflación para esta moneda.';
+        card.append(title, value, detail);
+        return card;
+      }));
+    }
+    document.getElementById('sim-amount').addEventListener('input', renderSimulator);
+
+    function renderCorrelations(correlations) {
+      const wrap = document.getElementById('correlation-wrap');
+      const table = document.getElementById('correlation-table');
+      if (!correlations) { wrap.hidden = true; table.replaceChildren(); return; }
+      wrap.hidden = false;
+      const head = document.createElement('tr');
+      head.append(document.createElement('th'));
+      correlations.assets.forEach((asset) => {
+        const th = document.createElement('th');
+        th.textContent = asset;
+        th.style.color = assetColor(asset);
+        head.append(th);
+      });
+      const rows = correlations.matrix.map((values, rowIndex) => {
+        const tr = document.createElement('tr');
+        const label = document.createElement('th');
+        label.textContent = correlations.assets[rowIndex];
+        label.style.color = assetColor(correlations.assets[rowIndex]);
+        tr.append(label);
+        values.forEach((value) => {
+          const td = document.createElement('td');
+          td.textContent = value.toFixed(2);
+          const strength = Math.min(1, Math.abs(value)) * 0.45;
+          td.style.background = value >= 0 ? `rgba(138,175,255,${strength})` : `rgba(255,184,107,${strength})`;
+          tr.append(td);
+        });
+        return tr;
+      });
+      table.replaceChildren(head, ...rows);
+      document.getElementById('correlation-note').textContent = `Calculada con ${correlations.observations.toLocaleString('es-MX')} días con datos de todos los activos.`;
+    }
+
+    function renderDataNotice(result) {
+      const notice = document.getElementById('data-notice');
+      const parts = [];
+      if (result.saved_copy) {
+        parts.push(`Sin conexión con Yahoo Finance: ${result.saved_copy.assets.join(', ')} se muestra(n) desde la copia guardada del ${result.saved_copy.saved_on || 'último respaldo'}.`);
+      }
+      (result.fx_notes || []).forEach((note) => parts.push(note.message));
+      const rates = (result.risk_free || []).map((item) => `${item.currency} ${formatValue(item.rate_pct)}% (${item.source})`);
+      if (rates.length) parts.push(`Tasa libre de riesgo promedio del periodo: ${rates.join(' · ')}.`);
+      notice.textContent = parts.join(' ');
+      notice.hidden = !parts.length;
+      const assumptions = document.getElementById('metrics-assumptions');
+      if (rates.length) {
+        assumptions.textContent = `Usamos precios ajustados cuando están disponibles y 252 días de mercado por año. Sharpe, Sortino y alfa descuentan la tasa libre de riesgo promedio del periodo: ${rates.join(' · ')}. Monedas sin fuente usan 0%. No incluimos comisiones ni impuestos.`;
+      }
+    }
+
+    // ---------- saved comparisons ----------
+    async function loadSaved() {
+      const list = document.getElementById('saved-list');
+      if (!activeAccount?.user) {
+        list.innerHTML = '<p class="hint">Inicia sesión para guardar tus comparaciones y volver a ellas en cualquier navegador.</p>';
+        return;
+      }
+      try {
+        const response = await fetch('/api/saved');
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error || 'No se pudieron cargar tus comparaciones.');
+        renderSaved(payload.comparisons || []);
+      } catch (error) {
+        list.innerHTML = '';
+        document.getElementById('saved-status').textContent = error.message;
+      }
+    }
+
+    function renderSaved(items) {
+      const list = document.getElementById('saved-list');
+      if (!items.length) {
+        list.innerHTML = '<p class="hint">Aún no guardas comparaciones. Elige activos y fechas, ponle un nombre y presiona «Guardar selección».</p>';
+        return;
+      }
+      list.replaceChildren(...items.map((item) => {
+        const row = document.createElement('div');
+        row.className = 'saved-item';
+        const load = document.createElement('button');
+        load.type = 'button';
+        load.className = 'saved-load';
+        const name = document.createElement('strong');
+        name.textContent = item.name;
+        const meta = document.createElement('small');
+        meta.textContent = `${item.assets.join(', ')} · ${item.start} a ${item.end}${item.currency ? ` · en ${item.currency}` : ''}`;
+        load.append(name, meta);
+        load.addEventListener('click', () => applySaved(item));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'saved-delete';
+        remove.textContent = 'Borrar';
+        remove.setAttribute('aria-label', `Borrar ${item.name}`);
+        remove.addEventListener('click', async () => {
+          try {
+            const result = await postJSON('/api/saved/delete', { id: item.id });
+            renderSaved(result.comparisons || []);
+          } catch (error) {
+            document.getElementById('saved-status').textContent = error.message;
+          }
+        });
+        row.append(load, remove);
+        return row;
+      }));
+    }
+
+    function applySaved(item) {
+      document.querySelectorAll('input[name="asset"]').forEach((input) => { input.checked = false; });
+      item.assets.forEach((asset) => insertAssetOption(asset, asset, true));
+      document.getElementById('start-date').value = item.start;
+      document.getElementById('end-date').value = item.end;
+      document.getElementById('display-currency').value = item.currency || '';
+      updateExportLink();
+      document.getElementById('saved-status').textContent = `Cargando «${item.name}»…`;
+      queryMarketData({ preventDefault() {} });
+    }
+
+    document.getElementById('saved-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = document.getElementById('saved-status');
+      if (!activeAccount?.user) {
+        openAuth('login', 'Inicia sesión para guardar tus comparaciones.');
+        return;
+      }
+      const assets = selectedAssets();
+      if (!assets.length) { status.textContent = 'Selecciona al menos un activo.'; return; }
+      try {
+        const result = await postJSON('/api/saved', {
+          name: document.getElementById('saved-name').value || assets.join(' vs '),
+          assets,
+          start: document.getElementById('start-date').value,
+          end: document.getElementById('end-date').value,
+          currency: document.getElementById('display-currency').value,
+        });
+        document.getElementById('saved-name').value = '';
+        status.textContent = `Guardada: «${result.saved.name}».`;
+        renderSaved(result.comparisons || []);
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+
+    // ---------- account settings ----------
+    document.getElementById('password-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = document.getElementById('settings-status');
+      try {
+        const result = await postJSON('/api/account/password', {
+          current_password: document.getElementById('pw-current').value,
+          new_password: document.getElementById('pw-new').value,
+        });
+        status.textContent = result.message;
+        status.className = 'status success';
+        event.target.reset();
+      } catch (error) {
+        status.textContent = error.message;
+        status.className = 'status error';
+      }
+    });
+    document.getElementById('delete-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const status = document.getElementById('settings-status');
+      if (!window.confirm('¿Eliminar tu cuenta y tus comparaciones guardadas? No se puede deshacer.')) return;
+      try {
+        const account = await postJSON('/api/account/delete', { password: document.getElementById('delete-password').value });
+        event.target.reset();
+        closeDialog(document.getElementById('auth-dialog'));
+        await accountChanged(account, 'Tu cuenta fue eliminada. Este navegador vuelve al plan Gratis.');
+      } catch (error) {
+        status.textContent = error.message;
+        status.className = 'status error';
+      }
+    });
+
     async function queryMarketData(event) {
       const userInitiated = Boolean(event);
       if (event) event.preventDefault();
@@ -2511,7 +2803,10 @@
         renderAccount(result.account);
         const features = currentPlanFeatures();
         renderReturns(result.returns);
+        renderSimulator();
         renderRiskMetrics(result.risk_metrics);
+        renderCorrelations(result.correlations);
+        renderDataNotice(result);
         renderPatterns(result.patterns, features.patterns);
         renderScenarios(result.scenarios, features.scenarios);
         setStatus(`${result.count.toLocaleString('es-MX')} observaciones recibidas de ${result.assets.join(', ')}.`, 'success');
@@ -2528,6 +2823,7 @@
     }
 
     form.addEventListener('submit', queryMarketData);
+    document.getElementById('display-currency').addEventListener('change', updateExportLink);
     document.getElementById('chart-asset').addEventListener('change', () => renderChart(lastRows, activePatterns));
     document.getElementById('line-chart-mode').addEventListener('change', () => { lineChartState.modeTouched = true; });
     ['line-chart-asset', 'line-chart-period', 'line-chart-mode'].forEach((id) => {

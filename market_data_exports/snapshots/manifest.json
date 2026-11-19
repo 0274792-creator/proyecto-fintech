@@ -1,0 +1,101 @@
+{
+  "updated": "2026-11-19",
+  "market": {
+    "^GSPC": {
+      "name": "S&P 500",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "^IXIC": {
+      "name": "Nasdaq Composite",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "^MXX": {
+      "name": "S&P/BMV IPC (México)",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "MXN"
+    },
+    "GLD": {
+      "name": "SPDR Gold Shares",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "MSFT": {
+      "name": "Microsoft",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "AAPL": {
+      "name": "Apple",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "NVDA": {
+      "name": "NVIDIA",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "JPM": {
+      "name": "JPMorgan Chase",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "XOM": {
+      "name": "Exxon Mobil",
+      "rows": 1983,
+      "last": "2026-11-19",
+      "currency": "USD"
+    },
+    "WALMEX.MX": {
+      "name": "Walmart de México",
+      "rows": 1982,
+      "last": "2026-11-19",
+      "currency": "MXN"
+    },
+    "AMXB.MX": {
+      "name": "América Móvil",
+      "rows": 1982,
+      "last": "2026-11-19",
+      "currency": "MXN"
+    },
+    "GFNORTEO.MX": {
+      "name": "Banorte",
+      "rows": 1982,
+      "last": "2026-11-19",
+      "currency": "MXN"
+    },
+    "USDMXN=X": {
+      "name": "Dólar / peso mexicano",
+      "rows": 2052,
+      "last": "2026-11-19",
+      "currency": "MXN"
+    }
+  },
+  "reference": {
+    "cpi_MXN": {
+      "rows": 141,
+      "last": "2026-09-01"
+    },
+    "cpi_USD": {
+      "rows": 141,
+      "last": "2026-10-01"
+    },
+    "rf_MXN": {
+      "rows": 480,
+      "last": "2026-09-01"
+    },
+    "rf_USD": {
+      "rows": 18210,
+      "last": "2026-11-17"
+    }
+  }
+}

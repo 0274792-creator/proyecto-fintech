@@ -95,7 +95,7 @@ class ComprehensiveRiskMetricTests(unittest.TestCase):
         data["currency"] = np.where(data["asset"] == "S&P 500", "USD", "MXN")
         mixed = {item["asset"]: item for item in comprehensive_risk_metrics(data)}["GLD"]
         self.assertIsNone(mixed["beta_vs_benchmark"])
-        self.assertIsNone(mixed["alpha_annualized_rf0_pct"])
+        self.assertIsNone(mixed["alpha_annualized_pct"])
         self.assertIn("MXN vs USD", mixed["beta_omitted_reason"])
         self.assertIsNotNone(mixed["annualized_volatility_pct"])
 
@@ -110,7 +110,7 @@ class ComprehensiveRiskMetricTests(unittest.TestCase):
         )
         metrics = {item["asset"]: item for item in comprehensive_risk_metrics(data)}
         self.assertIsNone(metrics["GLD"]["beta_vs_benchmark"])
-        self.assertIsNone(metrics["GLD"]["alpha_annualized_rf0_pct"])
+        self.assertIsNone(metrics["GLD"]["alpha_annualized_pct"])
         self.assertEqual(metrics["GLD"]["benchmark_observations"], 9)
 
 

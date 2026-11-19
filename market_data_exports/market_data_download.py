@@ -10,10 +10,12 @@ import xlwt
 import yfinance as yf
 
 from market_catalog import valid_symbol
+import snapshots
 
 ASSET_TICKERS = {
-    "Solera": ["SLH", "SLERA"],
     "S&P 500": ["^GSPC"],
+    "Nasdaq": ["^IXIC"],
+    "IPC México": ["^MXX"],
     "GLD": ["GLD"],
 }
 
@@ -33,6 +35,7 @@ def clear_cache() -> None:
     with _cache_lock:
         _cache.clear()
     ticker_currency.cache_clear()
+    snapshots.clear_cache()
 
 
 @lru_cache(maxsize=256)
@@ -67,6 +70,34 @@ def fetch_ticker_data(
 
 
 def _fetch_ticker_data_uncached(
+    asset_name: str,
+    tickers: list[str],
+    start_date: str,
+    end_date: str | None,
+):
+    """Live Yahoo Finance first; the saved copy when offline or when Yahoo fails."""
+    if not snapshots.offline_mode():
+        live = _fetch_live(asset_name, tickers, start_date, end_date)
+        if live is not None:
+            return live
+    return _from_snapshot(asset_name, tickers, start_date, end_date)
+
+
+def _from_snapshot(asset_name: str, tickers: list[str], start_date: str, end_date: str | None):
+    for ticker in tickers:
+        rows = snapshots.load_ticker(ticker, start_date, end_date)
+        if rows is None:
+            continue
+        rows["asset"] = asset_name
+        rows["ticker"] = ticker
+        leading = ["date", "asset", "ticker", "currency"]
+        frame = rows[[*leading, *[column for column in rows.columns if column not in leading]]].reset_index(drop=True)
+        frame.attrs["saved_copy"] = True
+        return frame
+    return None
+
+
+def _fetch_live(
     asset_name: str,
     tickers: list[str],
     start_date: str,
@@ -145,10 +176,18 @@ def download_market_data(
             print(f"No historical data available for {asset_name} from Yahoo Finance.")
 
     if not frames:
-        raise ValueError("No available historical market data was returned for the requested assets.")
+        message = "No hay datos históricos disponibles para los activos y fechas elegidos."
+        if snapshots.offline_mode():
+            message += (" Sin conexión solo están disponibles: "
+                        + ", ".join(symbol for symbol in snapshots.DEMO_TICKERS if not symbol.endswith("=X")) + ".")
+        raise ValueError(message)
 
+    saved_copy = sorted({frame["asset"].iloc[0] for frame in frames if frame.attrs.get("saved_copy")})
     combined = pd.concat(frames, ignore_index=True)
-    return combined.sort_values(["asset", "date"]).reset_index(drop=True)
+    combined = combined.sort_values(["asset", "date"]).reset_index(drop=True)
+    # Assets served from the saved copy (offline or provider failure), for the UI notice.
+    combined.attrs["saved_copy_assets"] = saved_copy
+    return combined
 
 
 def export_to_xls(dataframe: pd.DataFrame):

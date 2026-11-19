@@ -20,13 +20,18 @@ from accounts import (
     AuthError,
     TooManyAttempts,
     authenticate,
+    change_password,
     create_account,
     create_session,
+    delete_account,
+    delete_comparison,
     end_session,
     is_account_billing_id,
+    list_comparisons,
+    save_comparison,
     session_user,
 )
-from analytics import comprehensive_risk_metrics, detect_chart_patterns, historical_scenarios
+from analytics import comprehensive_risk_metrics, correlation_matrix, detect_chart_patterns, historical_scenarios
 from billing import (
     BillingError,
     BillingNotConfigured,
@@ -45,6 +50,9 @@ from billing import (
 from market_data_download import ASSET_TICKERS, download_market_data
 from market_catalog import MAX_SELECTED_ASSETS, search_assets, market_trending, featured_assets, valid_symbol
 from reports import build_comparison_report, render_report_error, render_report_html
+from fx import convert_currency, parse_currency
+import reference_data
+import snapshots
 
 HOST = os.environ.get("MARKETLENS_BIND_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
@@ -132,6 +140,41 @@ def report_access(account: dict) -> dict:
         "returns": bool(account.get("metrics_enabled")),
         "risk": bool(account.get("analytics_enabled")),
     }
+
+
+def risk_free_rates_for(currencies, start: str, end: str) -> list[dict]:
+    """Average risk-free rate over the period for each quote currency (CETES for MXN,
+    3-month T-bill for USD). Currencies without a source are left out (0% is used)."""
+    found = []
+    for currency in sorted({code for code in currencies if code}):
+        info = reference_data.risk_free(currency, start, end)
+        if info:
+            found.append(info)
+    return found
+
+
+def add_inflation(returns: list[dict], currency_by_asset: dict[str, str]) -> list[dict]:
+    """Add the period's consumer-price inflation and the inflation-adjusted (real) return."""
+    for item in returns:
+        info = reference_data.inflation(currency_by_asset.get(item["asset"]), item["start_date"], item["end_date"])
+        item["inflation"] = info
+        item["real_return_pct"] = reference_data.real_return_pct(
+            item.get("cumulative_return_pct"), info["inflation_pct"] if info else None)
+    return returns
+
+
+def currency_map(data: pd.DataFrame) -> dict[str, str]:
+    if "currency" not in data.columns:
+        return {}
+    known = data.dropna(subset=["currency"]).groupby("asset")["currency"].first()
+    return {asset: str(code).upper() for asset, code in known.items()}
+
+
+def source_label(saved_assets: list[str]) -> str:
+    if not saved_assets:
+        return "Yahoo Finance · yfinance"
+    when = snapshots.saved_on() or "fecha desconocida"
+    return f"Copia guardada de Yahoo Finance ({when}) · sin conexión al proveedor"
 
 
 def parse_query(query: str) -> tuple[list[str], str, str]:
@@ -223,6 +266,8 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             self._featured(request.query)
         elif request.path == "/api/account":
             self._send_json(self._account_payload())
+        elif request.path == "/api/saved":
+            self._saved_list()
         elif request.path == "/informe":
             self._show_comparison_report(request.query)
         elif request.path in {"/api/data", "/api/export"}:
@@ -238,6 +283,14 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             self._create_checkout()
         elif request.path in {"/api/auth/signup", "/api/auth/login", "/api/auth/logout"}:
             self._auth(request.path.rsplit("/", 1)[-1])
+        elif request.path == "/api/saved":
+            self._saved_create()
+        elif request.path == "/api/saved/delete":
+            self._saved_delete()
+        elif request.path == "/api/account/password":
+            self._account_password()
+        elif request.path == "/api/account/delete":
+            self._account_delete()
         elif request.path == "/api/billing/simulate":
             self._simulated_plan(cancel=False)
         elif request.path == "/api/billing/cancel":
@@ -378,17 +431,21 @@ class MarketLensHandler(BaseHTTPRequestHandler):
     def _search_assets(self, query: str) -> None:
         params = parse_qs(query)
         term = params.get("q", [""])[0]
+        offline = snapshots.offline_mode()
         try:
-            matches = search_assets(term)
+            matches = snapshots.search(term) if offline else search_assets(term)
         except ValueError as exc:
             self._send_json({"error": str(exc)}, 400)
             return
         except Exception:
-            self._send_json(
-                {"error": "No pudimos buscar activos en este momento. Intenta de nuevo."}, 502
-            )
-            return
-        self._send_json({"results": matches}, set_cookie=False)
+            # Provider unreachable: search the saved copy instead of failing.
+            matches, offline = snapshots.search(term), True
+            if not matches:
+                self._send_json(
+                    {"error": "Sin conexión con el buscador. Sin internet puedes consultar: "
+                              + ", ".join(sorted(snapshots.DEMO_TICKERS)[:8]) + "…"}, 502)
+                return
+        self._send_json({"results": matches, "offline": offline}, set_cookie=False)
 
     def _featured(self, query: str) -> None:
         category = parse_qs(query).get("category", ["all"])[0]
@@ -418,9 +475,11 @@ class MarketLensHandler(BaseHTTPRequestHandler):
     def _query_data(self, query: str, export: bool) -> None:
         try:
             assets, start, exclusive_end = parse_query(query)
+            target_currency = parse_currency(parse_qs(query).get("currency", [""])[0])
             if export and not DEMO_MODE:
                 check_download_available(self._user_id())
             data = download_market_data(assets, start, exclusive_end)
+            data, fx_notes = convert_currency(data, target_currency, start, exclusive_end)
         except DownloadLimitReached as exc:
             self._send_json(
                 {
@@ -471,6 +530,9 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             self.wfile.write(content)
             return
 
+        saved_assets = list(data.attrs.get("saved_copy_assets", []))
+        currencies = currency_map(data)
+        actual_end = (date.fromisoformat(exclusive_end) - timedelta(days=1)).isoformat()
         clean_data = data.astype(object).where(pd.notna(data), None)
         account = self._account_view()
         result = {
@@ -478,7 +540,11 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             "count": len(data),
             "assets": sorted(data["asset"].unique().tolist()),
             "updated_at": datetime.now().astimezone().isoformat(timespec="minutes"),
-            "source": "Yahoo Finance · yfinance",
+            "source": source_label(saved_assets),
+            "saved_copy": {"assets": saved_assets, "saved_on": snapshots.saved_on()} if saved_assets else None,
+            "display_currency": target_currency,
+            "currencies": currencies,
+            "fx_notes": fx_notes,
             "account": account,
             "demo_mode": DEMO_MODE,
         }
@@ -487,14 +553,19 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             if "S&P 500" not in data["asset"].unique():
                 try:
                     benchmark_data = download_market_data(["S&P 500"], start, exclusive_end)
+                    benchmark_data, _ = convert_currency(benchmark_data, target_currency, start, exclusive_end)
                     metrics_data = pd.concat([data, benchmark_data], ignore_index=True)
                 except Exception:
                     print("Benchmark data unavailable; relative-risk metrics will be omitted.")
+            rates = risk_free_rates_for(currency_map(metrics_data).values(), start, actual_end)
+            result["risk_free"] = rates
             result["risk_metrics"] = [
-                metric for metric in comprehensive_risk_metrics(metrics_data)
+                metric for metric in comprehensive_risk_metrics(
+                    metrics_data, risk_free_rates={item["currency"]: item["rate_pct"] for item in rates})
                 if metric["asset"] in set(assets)
             ]
-            result["returns"] = calculate_returns(data)
+            result["correlations"] = correlation_matrix(data)
+            result["returns"] = add_inflation(calculate_returns(data), currencies)
             result["patterns"] = [
                 {"asset": asset, **pattern}
                 for asset, asset_data in data.groupby("asset")
@@ -502,7 +573,7 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             ]
             result["scenarios"] = historical_scenarios(data)
         elif account["metrics_enabled"]:
-            result["returns"] = calculate_returns(data)
+            result["returns"] = add_inflation(calculate_returns(data), currencies)
         self._send_json(result)
 
     def _send_report_html(self, body: str, status: int = 200) -> None:
@@ -519,6 +590,7 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         """Generate an on-demand printable historical comparison (local MVP)."""
         try:
             assets, start, exclusive_end = parse_query(query)
+            target_currency = parse_currency(parse_qs(query).get("currency", [""])[0])
             if not 2 <= len(set(assets)) <= 3 or len(assets) != len(set(assets)):
                 raise ValueError("Selecciona 2 o 3 activos diferentes para comparar.")
         except ValueError as exc:
@@ -527,8 +599,12 @@ class MarketLensHandler(BaseHTTPRequestHandler):
 
         try:
             data = download_market_data(assets, start, exclusive_end)
+            data, fx_notes = convert_currency(data, target_currency, start, exclusive_end)
             actual_end = (date.fromisoformat(exclusive_end) - timedelta(days=1)).isoformat()
-            report = build_comparison_report(data, assets, start, actual_end)
+            rates = risk_free_rates_for(currency_map(data).values(), start, actual_end)
+            report = build_comparison_report(
+                data, assets, start, actual_end,
+                risk_free_rates={item["currency"]: item["rate_pct"] for item in rates}, fx_notes=fx_notes)
         except ValueError as exc:
             self._send_report_html(render_report_error(str(exc)), 422)
             return
@@ -611,6 +687,83 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         self.marketlens_account = {"id": user["id"], "username": user["username"], "billing_id": user["billing_id"]}
         self._send_json(self._account_view(), 201 if action == "signup" else 200, extra_cookies=[
             f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_MAX_AGE}{self._secure_flag()}"])
+
+    def _require_account(self) -> dict | None:
+        """Same-origin + signed-in check for account endpoints; answers the request if not."""
+        if self.command == "POST" and not self._same_origin_request():
+            self._send_json({"error": "Origen de solicitud no permitido."}, 403)
+            return None
+        account = self._account()
+        if not account:
+            self._send_json({"error": "Inicia sesión para usar esta función.", "code": "login_required"}, 401)
+            return None
+        return account
+
+    def _saved_list(self) -> None:
+        account = self._require_account()
+        if account:
+            self._send_json({"comparisons": list_comparisons(account["id"])})
+
+    def _saved_create(self) -> None:
+        account = self._require_account()
+        if not account:
+            return
+        try:
+            payload = self._request_json()
+            raw_assets = payload.get("assets") or []
+            if not isinstance(raw_assets, list):
+                raise ValueError("Selecciona al menos un activo.")
+            assets, start, exclusive_end = parse_query(urlencode({
+                "assets": ",".join(str(asset) for asset in raw_assets),
+                "start": str(payload.get("start", "")), "end": str(payload.get("end", ""))}))
+            currency = parse_currency(str(payload.get("currency", ""))) or ""
+            end = (date.fromisoformat(exclusive_end) - timedelta(days=1)).isoformat()
+            saved = save_comparison(account["id"], str(payload.get("name", "")), assets, start, end, currency)
+        except ValueError as exc:   # AuthError is a ValueError
+            self._send_json({"error": str(exc)}, 400)
+            return
+        self._send_json({"saved": saved, "comparisons": list_comparisons(account["id"])}, 201)
+
+    def _saved_delete(self) -> None:
+        account = self._require_account()
+        if not account:
+            return
+        try:
+            comparison_id = int(self._request_json().get("id"))
+        except (TypeError, ValueError):
+            self._send_json({"error": "Comparación no válida."}, 400)
+            return
+        if not delete_comparison(account["id"], comparison_id):
+            self._send_json({"error": "No encontramos esa comparación."}, 404)
+            return
+        self._send_json({"comparisons": list_comparisons(account["id"])})
+
+    def _account_password(self) -> None:
+        account = self._require_account()
+        if not account:
+            return
+        try:
+            payload = self._request_json()
+            change_password(account["id"], str(payload.get("current_password", "")),
+                            str(payload.get("new_password", "")), keep_token=self._cookie(SESSION_COOKIE))
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        self._send_json({"ok": True, "message": "Contraseña actualizada. Cerramos tus otras sesiones."})
+
+    def _account_delete(self) -> None:
+        account = self._require_account()
+        if not account:
+            return
+        try:
+            delete_account(account["id"], str(self._request_json().get("password", "")))
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        self.marketlens_account = None
+        self.marketlens_visitor_id = secrets.token_urlsafe(32)
+        self._send_json(self._account_view(), extra_cookies=[
+            f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{self._secure_flag()}"])
 
     def _simulated_plan(self, cancel: bool) -> None:
         """Test-mode plan change: no payment, only when checkout_mode() is "simulated"."""

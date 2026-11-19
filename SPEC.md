@@ -50,7 +50,7 @@ This is a Wealthtech analytics/data prototype because it supports investment res
 The local Python HTTP server serves the web interface and its data endpoints. The interface sends asset and inclusive date filters to `market_data_download.py`, which retrieves market data through yfinance. pandas normalizes the results and returns them to the browser for the table and charts, or exports the filtered rows as CSV. The standalone script also retains CSV and XLS exports through pandas and xlwt. The local interface is a development MVP, not a production deployment.
 
 ## Inputs
-The current interface accepts up to five assets and a date range. Default ticker mappings are configured in `ASSET_TICKERS`, including Solera with `SLH` and `SLERA` as alternatives, `^GSPC`, and `GLD`. Other symbols come from the Yahoo Finance search and must match a conservative symbol pattern.
+The current interface accepts up to five assets and a date range. Default ticker mappings are configured in `ASSET_TICKERS`, `^GSPC` (S&P 500), `^IXIC` (Nasdaq), `^MXX` (IPC México) and `GLD`. The earlier Solera default (`SLH`/`SLERA`) was removed after Yahoo Finance stopped returning data for both tickers. Other symbols come from the Yahoo Finance search and must match a conservative symbol pattern.
 
 ## Processing
 The script handles ticker alternatives, exceptions, empty responses, possible MultiIndex columns, date conversion, metadata assignment (asset, ticker and quote currency), concatenation, sorting, and column-name normalization. The ticker column is kept so each row identifies its instrument.

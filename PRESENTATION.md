@@ -295,7 +295,7 @@ Repository Data Flow
 ### EXACT SLIDE CONTENT
 `ASSET_TICKERS` → Python → yfinance → pandas → CSV/XLS → analysis
 
-Configured assets include Solera, S&P 500, and GLD.
+Configured assets include S&P 500, Nasdaq, IPC México and GLD.
 ### SUGGESTED VISUAL / LAYOUT
 Six connected blocks with the configured assets shown at the input.
 ### SPEAKER NOTES

@@ -66,6 +66,17 @@ def initialize_accounts(db_path: Path | str | None = None) -> None:
                     created_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS saved_comparisons (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    name TEXT NOT NULL,
+                    assets TEXT NOT NULL,
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    currency TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS saved_comparisons_user ON saved_comparisons(user_id);
                 """
             )
         _initialized.add(key)
@@ -229,3 +240,77 @@ def end_session(token: str | None, db_path: Path | str | None = None) -> None:
     initialize_accounts(db_path)
     with _connect(db_path) as connection:
         connection.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
+
+
+# ---------- account management ----------
+
+def change_password(user_id: int, current_password: str, new_password: str,
+                    keep_token: str | None = None, db_path: Path | str | None = None) -> None:
+    """Change the password after checking the current one; other sessions are signed out."""
+    initialize_accounts(db_path)
+    if not isinstance(new_password, str) or not MIN_PASSWORD <= len(new_password) <= MAX_PASSWORD:
+        raise AuthError(f"La nueva contraseña debe tener de {MIN_PASSWORD} a {MAX_PASSWORD} caracteres.")
+    with _connect(db_path) as connection:
+        row = connection.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None or not verify_password(current_password or "", row["password_hash"]):
+            raise AuthError("La contraseña actual no es correcta.")
+        if verify_password(new_password, row["password_hash"]):
+            raise AuthError("La nueva contraseña debe ser distinta de la actual.")
+        connection.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), user_id))
+        keep = _token_hash(keep_token) if keep_token else ""
+        connection.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?", (user_id, keep))
+
+
+def delete_account(user_id: int, password: str, db_path: Path | str | None = None) -> None:
+    """Permanently delete the account, its sessions and saved comparisons (password required)."""
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        row = connection.execute("SELECT password_hash, billing_id FROM users WHERE id = ?", (user_id,)).fetchone()
+        if row is None or not verify_password(password or "", row["password_hash"]):
+            raise AuthError("La contraseña no es correcta.")
+        connection.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        connection.execute("DELETE FROM saved_comparisons WHERE user_id = ?", (user_id,))
+        connection.execute("DELETE FROM users WHERE id = ?", (user_id,))
+
+
+# ---------- saved comparisons ----------
+
+MAX_SAVED_COMPARISONS = 20
+
+
+def list_comparisons(user_id: int, db_path: Path | str | None = None) -> list[dict[str, Any]]:
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        rows = connection.execute(
+            "SELECT id, name, assets, start_date, end_date, currency, created_at FROM saved_comparisons "
+            "WHERE user_id = ? ORDER BY id DESC", (user_id,)).fetchall()
+    return [{"id": row["id"], "name": row["name"], "assets": row["assets"].split("\n"),
+             "start": row["start_date"], "end": row["end_date"], "currency": row["currency"],
+             "created_at": row["created_at"]} for row in rows]
+
+
+def save_comparison(user_id: int, name: str, assets: list[str], start: str, end: str,
+                    currency: str = "", db_path: Path | str | None = None) -> dict[str, Any]:
+    """Save a validated selection. The caller validates assets and dates."""
+    name = " ".join((name or "").split())[:60]
+    if not name:
+        raise AuthError("Ponle un nombre a la comparación.")
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        count = connection.execute("SELECT COUNT(*) FROM saved_comparisons WHERE user_id = ?", (user_id,)).fetchone()[0]
+        if count >= MAX_SAVED_COMPARISONS:
+            raise AuthError(f"Puedes guardar hasta {MAX_SAVED_COMPARISONS} comparaciones. Borra una para guardar otra.")
+        cursor = connection.execute(
+            "INSERT INTO saved_comparisons (user_id, name, assets, start_date, end_date, currency, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (user_id, name, "\n".join(assets), start, end, currency or "", _now().isoformat()))
+        comparison_id = cursor.lastrowid
+    return {"id": comparison_id, "name": name, "assets": assets, "start": start, "end": end, "currency": currency or ""}
+
+
+def delete_comparison(user_id: int, comparison_id: int, db_path: Path | str | None = None) -> bool:
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        cursor = connection.execute("DELETE FROM saved_comparisons WHERE id = ? AND user_id = ?",
+                                    (comparison_id, user_id))
+    return cursor.rowcount > 0
