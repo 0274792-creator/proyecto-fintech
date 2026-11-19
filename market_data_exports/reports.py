@@ -16,7 +16,15 @@ import pandas as pd
 from analytics import comprehensive_risk_metrics
 
 
-COLORS = ("#8aafff", "#4ce0b7", "#ffb86b")
+# Same palette and order as the web app's charts: each asset keeps its color
+# everywhere (assigned by alphabetical order of the selected assets).
+COLORS = ("#8aafff", "#ffb86b", "#4ce0b7", "#ff7aa8", "#c9a7ff")
+DASHES = ("", "", "10 5", "3 5", "14 5 3 5")
+
+
+def asset_color_index(report: dict, asset_name: str) -> int:
+    ordered = sorted(item["asset"] for item in report["assets"])
+    return ordered.index(asset_name) % len(COLORS)
 
 
 def build_comparison_report(
@@ -201,8 +209,10 @@ def _chart_svg(report: dict) -> str:
             f'{"M" if pos == 0 else "L"} {coord_x(i):.2f} {coord_y(points[i]):.2f}'
             for pos, i in enumerate(sample)
         )
+        color_index = asset_color_index(report, asset["asset"])
+        dash = f' stroke-dasharray="{DASHES[color_index]}"' if DASHES[color_index] else ""
         parts.append(
-            f'<path d="{coordinates}" fill="none" stroke="{COLORS[idx]}" stroke-width="2.6" '
+            f'<path d="{coordinates}" fill="none" stroke="{COLORS[color_index]}" stroke-width="2.6"{dash} '
             'stroke-linejoin="round" stroke-linecap="round"/>'
         )
     parts.append("</svg>")
@@ -227,7 +237,7 @@ def render_report_html(report: dict, access: dict | None = None) -> str:
             name_label = f"{name} <small>({escape(asset['currency'])})</small>"
         else:
             name_label = name
-        color = COLORS[idx]
+        color = COLORS[asset_color_index(report, asset['asset'])]
         legend.append(
             f'<span class="legend-item"><i style="background:{color}"></i>{name_label}</span>'
         )

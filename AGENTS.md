@@ -20,6 +20,8 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - Intermediate: MXN 499/month, 100 CSV downloads; heuristic triangle/rectangle annotations and empirical historical scenarios
 - Advanced: MXN 999/month, unlimited CSV downloads; same analytics as Intermediate
 - Mercado Pago checkout remains disabled until secure configuration and deployment are completed.
+- Users can create an account and sign in with a username and password (stored only as salted PBKDF2-SHA256 hashes; 30-day HttpOnly session cookie; 5 failed sign-ins lock that username for 15 minutes). Plans and CSV quotas belong to the account, so they follow the user to any browser; anonymous usage carries over on sign-up, and signing out returns the browser to a free anonymous visitor. Choosing a plan requires being signed in.
+- Plan buttons: with Mercado Pago configured they start the real checkout; otherwise, when the server is bound to this computer (or `MARKETLENS_SIMULATED_CHECKOUT=true`), they use a clearly labelled simulated checkout that changes the plan without any charge (switch plans or return to Free). The simulated checkout is refused whenever Mercado Pago is configured.
 - Subscription status changes only through signed Mercado Pago webhooks. The checkout return URL never activates a plan; it only shows the status a webhook already recorded. A checkout not confirmed within 1 hour expires so the visitor can start a new one.
 - The comparison report is available to every plan, with the same gates: free sees the base-100 chart; Basic adds cumulative return and CAGR; Intermediate/Advanced add volatility, maximum drawdown and Sharpe.
 - Pattern annotations and historical scenarios are descriptive only, not forecasts or personalized investment recommendations.
@@ -45,13 +47,13 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - pandas, numpy
 - yfinance (free Yahoo Finance data; no paid market-data API)
 - xlwt (standalone XLS export); openpyxl is listed but not imported
-- Python standard library: `http.server` (local web server), `sqlite3` (quotas and subscriptions)
+- Python standard library: `http.server` (local web server), `sqlite3` (accounts, sessions, quotas and subscriptions), `hashlib` (PBKDF2 password hashing)
 - Mercado Pago subscriptions, driven by signed webhooks (no cost beyond Mercado Pago's commission on successful payments)
 - Versions are pinned in `market_data_exports/requirements.txt`
 
 ## Known limitations
 - Yahoo Finance data is not licensed for commercial redistribution; selling exports requires a licensed data source.
-- Visitors are identified by an anonymous browser cookie, not verified accounts; quotas can be reset by clearing cookies, and a paid plan is tied to one browser.
+- Accounts have no email verification or password reset yet. Anonymous visitors are still identified by a browser cookie, so an anonymous quota can be reset by clearing cookies.
 - Only CSV exports count toward the quota; the on-screen data table is not metered.
 
 ## Out-of-scope functionality

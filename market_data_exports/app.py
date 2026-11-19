@@ -6,15 +6,26 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hmac
 import json
 import os
 import re
 import secrets
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pandas as pd
 
+from accounts import (
+    AuthError,
+    TooManyAttempts,
+    authenticate,
+    create_account,
+    create_session,
+    end_session,
+    is_account_billing_id,
+    session_user,
+)
 from analytics import comprehensive_risk_metrics, detect_chart_patterns, historical_scenarios
 from billing import (
     BillingError,
@@ -22,6 +33,8 @@ from billing import (
     DownloadLimitReached,
     PLANS,
     account_status,
+    activate_simulated_plan,
+    cancel_simulated_plan,
     check_download_available,
     create_preapproval,
     handle_webhook,
@@ -39,7 +52,38 @@ PAGE_PATH = Path(__file__).with_name("index.html")
 LOGO_PATH = Path(__file__).with_name("marketlens-orbital-logo.png")
 HERO_GIF_PATH = Path(__file__).with_name("marketlens-hero-orbit-rotate.gif")
 USER_COOKIE = "marketlens_visitor"
+SESSION_COOKIE = "marketlens_session"
+SESSION_MAX_AGE = 30 * 24 * 3600
 DEMO_MODE = os.environ.get("MARKETLENS_DEMO", "false").strip().lower() in {"1", "true", "yes", "on"}
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+BETA_COOKIE = "marketlens_beta"
+# Reachable without the invite only when Mercado Pago is configured (it must call the webhook).
+BETA_WEBHOOK_PATH = "/api/billing/webhook"
+
+
+def beta_token() -> str:
+    """Private-beta invite code. When set, the app is invisible without it (link or cookie)."""
+    return os.environ.get("MARKETLENS_BETA_TOKEN", "").strip()
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def checkout_mode() -> str:
+    """How the plan buttons behave.
+
+    "mercado_pago": real recurring checkout (credentials + public HTTPS URL set).
+    "simulated":    test checkout that changes the plan without charging. Only when
+                    Mercado Pago is NOT configured and the server is bound to this
+                    computer (or MARKETLENS_SIMULATED_CHECKOUT=true is set explicitly).
+    "unavailable":  neither; the buttons explain that payments are not configured.
+    """
+    if os.environ.get("MP_ACCESS_TOKEN") and os.environ.get("MARKETLENS_PUBLIC_URL", "").startswith("https://"):
+        return "mercado_pago"
+    if HOST in LOOPBACK_HOSTS or _env_flag("MARKETLENS_SIMULATED_CHECKOUT"):
+        return "simulated"
+    return "unavailable"
 
 
 def calculate_returns(data: pd.DataFrame) -> list[dict]:
@@ -123,8 +167,44 @@ def parse_query(query: str) -> tuple[list[str], str, str]:
 class MarketLensHandler(BaseHTTPRequestHandler):
     server_version = "MarketLens/0.1"
 
+    def _beta_allowed(self, request) -> bool:
+        """Private-beta gate. Returns True when the request may proceed. Without the
+        invite link (or its cookie) the server sends nothing at all and closes the
+        connection, so to an outsider the address looks dead, not protected."""
+        token = beta_token()
+        if not token:
+            return True
+        if request.path == BETA_WEBHOOK_PATH and checkout_mode() == "mercado_pago":
+            return True
+        cookie = self._cookie(BETA_COOKIE) or ""
+        if cookie and hmac.compare_digest(cookie.encode(), token.encode()):
+            return True
+        params = parse_qs(request.query)
+        invite = params.pop("invite", [""])[0]
+        if self.command == "GET" and invite and hmac.compare_digest(invite.encode(), token.encode()):
+            # Remember the invite, then drop it from the address bar.
+            remaining = urlencode({key: values[0] for key, values in params.items()})
+            self.send_response(303)
+            self.send_header("Set-Cookie", f"{BETA_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{self._secure_flag()}")
+            self.send_header("Location", request.path + (f"?{remaining}" if remaining else ""))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        self.close_connection = True   # no status, no headers, no body
+        return False
+
+    def _other_method(self) -> None:
+        """HEAD/PUT/DELETE/...: invisible behind the beta gate, otherwise 405."""
+        if self._beta_allowed(urlparse(self.path)):
+            self.send_error(405, "Método no permitido.")
+
+    do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _other_method
+
     def do_GET(self) -> None:
         request = urlparse(self.path)
+        if not self._beta_allowed(request):
+            return
         if request.path in {"/", "/index.html"}:
             self._send_file()
         elif request.path == "/marketlens-orbital-logo.png":
@@ -152,30 +232,69 @@ class MarketLensHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         request = urlparse(self.path)
+        if not self._beta_allowed(request):
+            return
         if request.path == "/api/billing/checkout":
             self._create_checkout()
+        elif request.path in {"/api/auth/signup", "/api/auth/login", "/api/auth/logout"}:
+            self._auth(request.path.rsplit("/", 1)[-1])
+        elif request.path == "/api/billing/simulate":
+            self._simulated_plan(cancel=False)
+        elif request.path == "/api/billing/cancel":
+            self._simulated_plan(cancel=True)
         elif request.path == "/api/billing/webhook":
             self._mercado_pago_webhook(request.query)
         else:
             self.send_error(404, "No se encontró esta página.")
 
-    def _user_id(self) -> str:
-        cached = getattr(self, "marketlens_user_id", None)
+    def _cookie(self, name: str) -> str | None:
+        cookies = SimpleCookie(self.headers.get("Cookie", ""))
+        value = cookies.get(name)
+        return value.value if value else None
+
+    def _account(self) -> dict | None:
+        """The signed-in account for this request, or None."""
+        if not hasattr(self, "marketlens_account"):
+            self.marketlens_account = session_user(self._cookie(SESSION_COOKIE))
+        return self.marketlens_account
+
+    def _visitor_id(self) -> str:
+        """Anonymous browser id. Never reuses an id that now belongs to an account,
+        so signing out cannot leave an account's plan attached to the browser."""
+        cached = getattr(self, "marketlens_visitor_id", None)
         if cached:
             return cached
-        cookies = SimpleCookie(self.headers.get("Cookie", ""))
-        value = cookies.get(USER_COOKIE)
-        if value and re.fullmatch(r"[A-Za-z0-9_-]{32,64}", value.value):
-            self.marketlens_user_id = value.value
+        value = self._cookie(USER_COOKIE)
+        if value and re.fullmatch(r"[A-Za-z0-9_-]{32,64}", value) and not is_account_billing_id(value):
+            self.marketlens_visitor_id = value
         else:
-            self.marketlens_user_id = secrets.token_urlsafe(32)
-        return self.marketlens_user_id
+            self.marketlens_visitor_id = secrets.token_urlsafe(32)
+        return self.marketlens_visitor_id
 
-    def _set_user_cookie(self, user_id: str) -> None:
-        secure = "; Secure" if os.environ.get("MARKETLENS_PUBLIC_URL", "").startswith("https://") else ""
+    def _user_id(self) -> str:
+        """Key for quotas and subscriptions: the account's billing id when signed in."""
+        account = self._account()
+        return account["billing_id"] if account else self._visitor_id()
+
+    def _secure_flag(self) -> str:
+        public_https = os.environ.get("MARKETLENS_PUBLIC_URL", "").startswith("https://")
+        return "; Secure" if public_https or _env_flag("MARKETLENS_SECURE_COOKIES") else ""
+
+    def _client_ip(self) -> str:
+        """Caller address for sign-in throttling. Behind a local tunnel (cloudflared)
+        every request comes from 127.0.0.1, so the tunnel's client-IP header is used,
+        but only when MARKETLENS_TRUST_PROXY is set and the hop itself is local."""
+        direct = self.client_address[0]
+        if _env_flag("MARKETLENS_TRUST_PROXY") and direct in LOOPBACK_HOSTS:
+            forwarded = (self.headers.get("CF-Connecting-IP") or "").strip()
+            if forwarded and len(forwarded) <= 64:
+                return forwarded
+        return direct
+
+    def _set_user_cookie(self, _user_id: str | None = None) -> None:
         self.send_header(
             "Set-Cookie",
-            f"{USER_COOKIE}={user_id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{secure}",
+            f"{USER_COOKIE}={self._visitor_id()}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000{self._secure_flag()}",
         )
 
     def _same_origin_request(self) -> bool:
@@ -185,10 +304,17 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         parsed = urlparse(origin)
         return parsed.netloc.lower() == self.headers.get("Host", "").lower()
 
-    def _account_payload(self) -> dict:
-        user_id = self._user_id()
-        payload = account_status(user_id)
+    def _account_view(self) -> dict:
+        """Plan/quota status plus who is signed in and how the plan buttons work."""
+        payload = account_status(self._user_id())
+        account = self._account()
         payload["demo_mode"] = DEMO_MODE
+        payload["user"] = {"username": account["username"]} if account else None
+        payload["checkout_mode"] = checkout_mode()
+        return payload
+
+    def _account_payload(self) -> dict:
+        payload = self._account_view()
         payload["plans"] = {
             plan_id: {key: plan[key] for key in ("name", "price_mxn", "downloads")}
             for plan_id, plan in PLANS.items()
@@ -236,13 +362,16 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
-    def _send_json(self, payload: dict, status: int = 200, set_cookie: bool = True) -> None:
+    def _send_json(self, payload: dict, status: int = 200, set_cookie: bool = True, extra_cookies: list[str] | None = None) -> None:
         content = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
         if set_cookie:
-            self._set_user_cookie(self._user_id())
+            self._set_user_cookie()
+        for cookie in extra_cookies or []:
+            self.send_header("Set-Cookie", cookie)
         self.end_headers()
         self.wfile.write(content)
 
@@ -343,8 +472,7 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             return
 
         clean_data = data.astype(object).where(pd.notna(data), None)
-        account = account_status(self._user_id())
-        account["demo_mode"] = DEMO_MODE
+        account = self._account_view()
         result = {
             "rows": clean_data.to_dict(orient="records"),
             "count": len(data),
@@ -428,6 +556,9 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         if not self._same_origin_request():
             self._send_json({"error": "Origen de solicitud no permitido."}, 403)
             return
+        if not self._account():
+            self._send_json({"error": "Inicia sesión para suscribirte a un plan.", "code": "login_required"}, 401)
+            return
         try:
             payload = self._request_json()
             result = create_preapproval(
@@ -445,6 +576,62 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             self._send_json({"error": str(exc)}, 502)
             return
         self._send_json(result)
+
+    def _auth(self, action: str) -> None:
+        """Sign up, sign in or sign out. JSON body: {"username", "password"}."""
+        if not self._same_origin_request():
+            self._send_json({"error": "Origen de solicitud no permitido."}, 403)
+            return
+        if action == "logout":
+            end_session(self._cookie(SESSION_COOKIE))
+            # Fresh anonymous id: the signed-out browser starts as a new free visitor.
+            self.marketlens_account = None
+            self.marketlens_visitor_id = secrets.token_urlsafe(32)
+            self._send_json(self._account_view(), extra_cookies=[
+                f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0{self._secure_flag()}"])
+            return
+        try:
+            payload = self._request_json()
+            username = str(payload.get("username", ""))
+            password = str(payload.get("password", ""))
+            if action == "signup":
+                user = create_account(username, password, visitor_id=self._visitor_id())
+            else:
+                user = authenticate(username, password, client=self._client_ip())
+        except TooManyAttempts as exc:
+            self._send_json({"error": str(exc)}, 429)
+            return
+        except AuthError as exc:
+            self._send_json({"error": str(exc)}, 400 if action == "signup" else 401)
+            return
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        token = create_session(user["id"])
+        self.marketlens_account = {"id": user["id"], "username": user["username"], "billing_id": user["billing_id"]}
+        self._send_json(self._account_view(), 201 if action == "signup" else 200, extra_cookies=[
+            f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_MAX_AGE}{self._secure_flag()}"])
+
+    def _simulated_plan(self, cancel: bool) -> None:
+        """Test-mode plan change: no payment, only when checkout_mode() is "simulated"."""
+        if not self._same_origin_request():
+            self._send_json({"error": "Origen de solicitud no permitido."}, 403)
+            return
+        if not self._account():
+            self._send_json({"error": "Inicia sesión para cambiar de plan.", "code": "login_required"}, 401)
+            return
+        if checkout_mode() != "simulated":
+            self._send_json({"error": "El pago simulado no está disponible en este servidor."}, 403)
+            return
+        try:
+            if cancel:
+                cancel_simulated_plan(self._user_id())
+            else:
+                activate_simulated_plan(self._user_id(), str(self._request_json().get("plan_id", "")))
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+        self._send_json(self._account_view())
 
     def _billing_return(self, query: str) -> None:
         """Report the status the webhook already recorded; never change it here.
@@ -480,7 +667,21 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         print(f"[{self.log_date_time_string()}] {format % args}")
 
 
+def _prepare_hosted_beta() -> None:
+    """Startup checks for a hosted beta (e.g. Render, whose disk resets on restart)."""
+    if _env_flag("MARKETLENS_REQUIRE_INVITE") and not beta_token():
+        raise SystemExit("MARKETLENS_REQUIRE_INVITE está activo pero falta MARKETLENS_BETA_TOKEN; "
+                         "no se inicia para no publicar la app sin invitación.")
+    trial_password = os.environ.get("MARKETLENS_TRIAL_PASSWORD", "").strip()
+    if trial_password:
+        from create_trial_account import create_trial
+        username = os.environ.get("MARKETLENS_TRIAL_USERNAME", "prueba.avanzado").strip()
+        result = create_trial(username, trial_password)
+        print(f"Perfil de prueba listo: {result['username']} ({result['plan']})")
+
+
 def main() -> None:
+    _prepare_hosted_beta()
     server = ThreadingHTTPServer((HOST, PORT), MarketLensHandler)
     print(f"MarketLens está disponible en http://{HOST}:{PORT}")
     print("Presiona Ctrl+C para detener la aplicación.")

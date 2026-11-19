@@ -13,3 +13,7 @@ venv/
 
 # Local project backups
 Respaldo_MarketLens_*/
+
+# Local tunnel binary and private-beta invite code
+.tools/
+.beta/

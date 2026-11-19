@@ -1,0 +1,231 @@
+"""MarketLens user accounts: username/password sign-in with server-side sessions.
+
+Passwords are stored only as salted PBKDF2-SHA256 hashes. Sessions are random
+tokens kept in an HttpOnly cookie; only a SHA-256 of each token is stored, so a
+copy of the database cannot be replayed as a login. Each account owns a
+``billing_id`` that keys its monthly quota and subscription, so a plan follows
+the account to any browser instead of being tied to one cookie.
+"""
+
+from __future__ import annotations
+
+import base64
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import re
+import secrets
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import billing
+from billing import _connect, initialize_database
+
+PBKDF2_ITERATIONS = 600_000
+SESSION_TTL = timedelta(days=30)
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+MIN_PASSWORD, MAX_PASSWORD = 8, 128
+# Failed sign-ins allowed per (username, client) inside the window before a lockout.
+MAX_FAILURES, FAILURE_WINDOW_SECONDS = 5, 15 * 60
+
+_initialized: set[str] = set()
+_init_lock = threading.Lock()
+_failures: dict[tuple[str, str], list[float]] = {}
+_failures_lock = threading.Lock()
+
+
+class AuthError(ValueError):
+    """User-facing authentication problem (safe to show)."""
+
+
+class TooManyAttempts(AuthError):
+    pass
+
+
+def initialize_accounts(db_path: Path | str | None = None) -> None:
+    initialize_database(db_path)
+    key = str(Path(db_path) if db_path is not None else billing.DB_PATH)
+    with _init_lock:
+        if key in _initialized and Path(key).exists():
+            return
+        with _connect(db_path) as connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    password_hash TEXT NOT NULL,
+                    billing_id TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    token_hash TEXT PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    created_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+                """
+            )
+        _initialized.add(key)
+
+
+# ---------- passwords ----------
+
+def hash_password(password: str, iterations: int | None = None) -> str:
+    rounds = iterations or PBKDF2_ITERATIONS
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, rounds)
+    return "pbkdf2_sha256${}${}${}".format(
+        rounds, base64.b64encode(salt).decode(), base64.b64encode(digest).decode()
+    )
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, rounds, salt_b64, digest_b64 = stored.split("$")
+        if scheme != "pbkdf2_sha256":
+            return False
+        expected = base64.b64decode(digest_b64)
+        actual = hashlib.pbkdf2_hmac(
+            "sha256", password.encode("utf-8"), base64.b64decode(salt_b64), int(rounds)
+        )
+    except (ValueError, TypeError):
+        return False
+    return hmac.compare_digest(actual, expected)
+
+
+# A fixed hash so unknown usernames cost the same time as wrong passwords.
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(16), iterations=PBKDF2_ITERATIONS)
+
+
+def _validate(username: str, password: str) -> tuple[str, str]:
+    username = (username or "").strip()
+    if not USERNAME_PATTERN.fullmatch(username):
+        raise AuthError("El usuario debe tener de 3 a 32 caracteres: letras, números, punto, guion o guion bajo.")
+    if not isinstance(password, str) or not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        raise AuthError(f"La contraseña debe tener de {MIN_PASSWORD} a {MAX_PASSWORD} caracteres.")
+    return username, password
+
+
+# ---------- throttling ----------
+
+def _throttle_key(username: str, client: str) -> tuple[str, str]:
+    return (username.strip().lower(), client)
+
+
+def _check_throttle(username: str, client: str) -> None:
+    now = time.monotonic()
+    with _failures_lock:
+        recent = [t for t in _failures.get(_throttle_key(username, client), []) if now - t < FAILURE_WINDOW_SECONDS]
+        _failures[_throttle_key(username, client)] = recent
+        if len(recent) >= MAX_FAILURES:
+            minutes = int(FAILURE_WINDOW_SECONDS // 60)
+            raise TooManyAttempts(f"Demasiados intentos. Espera {minutes} minutos e inténtalo de nuevo.")
+
+
+def _record_failure(username: str, client: str) -> None:
+    with _failures_lock:
+        _failures.setdefault(_throttle_key(username, client), []).append(time.monotonic())
+
+
+def _clear_failures(username: str, client: str) -> None:
+    with _failures_lock:
+        _failures.pop(_throttle_key(username, client), None)
+
+
+def reset_throttle() -> None:
+    with _failures_lock:
+        _failures.clear()
+
+
+# ---------- accounts and sessions ----------
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _token_hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _billing_id_taken(connection, billing_id: str) -> bool:
+    return connection.execute("SELECT 1 FROM users WHERE billing_id = ?", (billing_id,)).fetchone() is not None
+
+
+def is_account_billing_id(billing_id: str, db_path: Path | str | None = None) -> bool:
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        return _billing_id_taken(connection, billing_id)
+
+
+def create_account(
+    username: str, password: str, visitor_id: str | None = None, db_path: Path | str | None = None
+) -> dict[str, Any]:
+    """Create an account. The current anonymous visitor's usage/plan carries over when unclaimed."""
+    username, password = _validate(username, password)
+    initialize_accounts(db_path)
+    password_hash = hash_password(password)
+    with _connect(db_path) as connection:
+        if connection.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+            raise AuthError("Ese nombre de usuario ya existe. Elige otro o inicia sesión.")
+        billing_id = visitor_id if visitor_id and not _billing_id_taken(connection, visitor_id) else secrets.token_urlsafe(32)
+        cursor = connection.execute(
+            "INSERT INTO users (username, password_hash, billing_id, created_at) VALUES (?, ?, ?, ?)",
+            (username, password_hash, billing_id, _now().isoformat()),
+        )
+        user_id = cursor.lastrowid
+    return {"id": user_id, "username": username, "billing_id": billing_id}
+
+
+def authenticate(username: str, password: str, client: str = "-", db_path: Path | str | None = None) -> dict[str, Any]:
+    _check_throttle(username or "", client)
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT id, username, password_hash, billing_id FROM users WHERE username = ?",
+            ((username or "").strip(),),
+        ).fetchone()
+    valid = verify_password(password or "", row["password_hash"] if row else _DUMMY_HASH)
+    if not row or not valid:
+        _record_failure(username or "", client)
+        raise AuthError("Usuario o contraseña incorrectos.")
+    _clear_failures(username, client)
+    return {"id": row["id"], "username": row["username"], "billing_id": row["billing_id"]}
+
+
+def create_session(user_id: int, db_path: Path | str | None = None) -> str:
+    initialize_accounts(db_path)
+    token = secrets.token_urlsafe(32)
+    now = _now()
+    with _connect(db_path) as connection:
+        connection.execute("DELETE FROM sessions WHERE expires_at < ?", (now.isoformat(),))
+        connection.execute(
+            "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+            (_token_hash(token), user_id, now.isoformat(), (now + SESSION_TTL).isoformat()),
+        )
+    return token
+
+
+def session_user(token: str | None, db_path: Path | str | None = None) -> dict[str, Any] | None:
+    if not token or len(token) > 128:
+        return None
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        row = connection.execute(
+            "SELECT u.id, u.username, u.billing_id, s.expires_at FROM sessions s "
+            "JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?",
+            (_token_hash(token),),
+        ).fetchone()
+    if row is None or row["expires_at"] < _now().isoformat():
+        return None
+    return {"id": row["id"], "username": row["username"], "billing_id": row["billing_id"]}
+
+
+def end_session(token: str | None, db_path: Path | str | None = None) -> None:
+    if not token:
+        return
+    initialize_accounts(db_path)
+    with _connect(db_path) as connection:
+        connection.execute("DELETE FROM sessions WHERE token_hash = ?", (_token_hash(token),))
