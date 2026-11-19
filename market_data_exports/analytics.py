@@ -147,12 +147,15 @@ def comprehensive_risk_metrics(
     data: pd.DataFrame,
     benchmark_asset: str = "S&P 500",
     minimum_beta_observations: int = 30,
+    risk_free_rates: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Calculate descriptive historical performance/risk statistics by asset.
 
     Daily returns prefer adjusted close. Beta and alpha are emitted only when
     at least ``minimum_beta_observations`` are aligned with the benchmark.
-    Risk-free rate is assumed to be zero for Sharpe, Sortino, and alpha.
+    ``risk_free_rates`` maps a quote currency to an annual risk-free rate in
+    percent (e.g. {"MXN": 6.6, "USD": 3.7}); Sharpe, Sortino and alpha use the
+    excess return over that rate. Currencies without a rate use 0%.
     """
     if "asset" not in data.columns or "date" not in data.columns:
         return []
@@ -196,16 +199,20 @@ def comprehensive_risk_metrics(
         cumulative_return = (last_price / first_price) - 1
         cagr = (last_price / first_price) ** (365.25 / elapsed_days) - 1 if elapsed_days > 0 else np.nan
 
+        asset_currency = currency_by_asset.get(asset)
+        rf_annual_pct = (risk_free_rates or {}).get(asset_currency) if asset_currency else None
+        rf_daily = (1 + rf_annual_pct / 100) ** (1 / 252) - 1 if rf_annual_pct is not None else 0.0
+        excess_returns = daily_returns - rf_daily
         daily_std = float(daily_returns.std(ddof=1)) if len(daily_returns) >= 2 else np.nan
         annualized_volatility = daily_std * np.sqrt(252) if np.isfinite(daily_std) else np.nan
         sharpe = (
-            float(daily_returns.mean()) / daily_std * np.sqrt(252)
+            float(excess_returns.mean()) / daily_std * np.sqrt(252)
             if np.isfinite(daily_std) and daily_std > 0
             else np.nan
         )
-        downside_deviation = float(np.sqrt(np.square(np.minimum(daily_returns, 0)).mean()))
+        downside_deviation = float(np.sqrt(np.square(np.minimum(excess_returns, 0)).mean()))
         sortino = (
-            float(daily_returns.mean()) / downside_deviation * np.sqrt(252)
+            float(excess_returns.mean()) / downside_deviation * np.sqrt(252)
             if np.isfinite(downside_deviation) and downside_deviation > 0
             else np.nan
         )
@@ -230,7 +237,6 @@ def comprehensive_risk_metrics(
         beta: float | None = None
         alpha_annualized: float | None = None
         benchmark_count = len(matched)
-        asset_currency = currency_by_asset.get(asset)
         currency_mismatch = bool(
             asset_currency and benchmark_currency and asset_currency != benchmark_currency
         )
@@ -241,7 +247,9 @@ def comprehensive_risk_metrics(
             and float(matched["benchmark"].var(ddof=1)) > 0
         ):
             beta_value = float(matched["asset"].cov(matched["benchmark"]) / matched["benchmark"].var(ddof=1))
-            alpha_value = (float(matched["asset"].mean()) - beta_value * float(matched["benchmark"].mean())) * 252
+            # Jensen's alpha on excess returns (asset and benchmark share a currency here).
+            alpha_value = ((float(matched["asset"].mean()) - rf_daily)
+                           - beta_value * (float(matched["benchmark"].mean()) - rf_daily)) * 252
             if np.isfinite(beta_value) and np.isfinite(alpha_value):
                 beta = beta_value
                 alpha_annualized = alpha_value * 100
@@ -268,12 +276,13 @@ def comprehensive_risk_metrics(
                 "cumulative_return_pct": percent_or_none(cumulative_return),
                 "cagr_pct": percent_or_none(cagr),
                 "annualized_volatility_pct": percent_or_none(annualized_volatility),
-                "sharpe_ratio_rf0": scalar_or_none(sharpe),
-                "sortino_ratio_rf0": scalar_or_none(sortino),
+                "sharpe_ratio": scalar_or_none(sharpe),
+                "sortino_ratio": scalar_or_none(sortino),
+                "risk_free_rate_pct": rf_annual_pct if rf_annual_pct is not None else 0.0,
                 "max_drawdown_pct": percent_or_none(max_drawdown),
                 "longest_drawdown_sessions": int(longest_drawdown_duration),
                 "beta_vs_benchmark": scalar_or_none(beta) if beta is not None else None,
-                "alpha_annualized_rf0_pct": scalar_or_none(alpha_annualized) if alpha_annualized is not None else None,
+                "alpha_annualized_pct": scalar_or_none(alpha_annualized) if alpha_annualized is not None else None,
                 "benchmark_asset": benchmark_asset if asset != benchmark_asset else None,
                 "benchmark_observations": int(benchmark_count) if asset != benchmark_asset else None,
                 "historical_var_95_1d_pct": percent_or_none(max(0.0, -var_threshold)),
@@ -283,10 +292,36 @@ def comprehensive_risk_metrics(
                 "worst_day_pct": percent_or_none(float(daily_returns.min())),
                 "assumptions": {
                     "annualization_sessions": 252,
-                    "risk_free_rate": "0% asumido",
+                    "risk_free_rate": (f"{rf_annual_pct:.2f}% anual ({asset_currency})"
+                                       if rf_annual_pct is not None else "0% (sin tasa de referencia para esta moneda)"),
                     "var_method": "Histórico, cola inferior de retornos diarios (95%)",
                     "beta_minimum_aligned_sessions": minimum_beta_observations,
                 },
             }
         )
     return results
+
+
+def correlation_matrix(data: pd.DataFrame, minimum_observations: int = 20) -> dict[str, Any] | None:
+    """Correlation of daily returns between the assets, on their common dates.
+
+    +1 means they moved together, 0 unrelated, -1 opposite. Needs at least two
+    assets and ``minimum_observations`` shared daily returns.
+    """
+    if "asset" not in data.columns or "date" not in data.columns:
+        return None
+    price_column = "adj_close" if "adj_close" in data.columns else "close"
+    prices = data.assign(**{price_column: pd.to_numeric(data[price_column], errors="coerce")})
+    prices = prices.pivot_table(index="date", columns="asset", values=price_column, aggfunc="last")
+    if prices.shape[1] < 2:
+        return None
+    returns = prices.sort_index().pct_change().dropna(how="any")
+    if len(returns) < minimum_observations:
+        return None
+    matrix = returns.corr()
+    assets = list(matrix.columns)
+    return {
+        "assets": assets,
+        "matrix": [[round(float(matrix.loc[row, column]), 4) for column in assets] for row in assets],
+        "observations": int(len(returns)),
+    }
