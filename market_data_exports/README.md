@@ -45,12 +45,6 @@ Para demostraciones, `python create_trial_account.py` (desde esta carpeta, con e
 
 Desde la raíz del proyecto, `./start_beta.sh` publica la app en una dirección HTTPS gratuita `*.trycloudflare.com` (túnel rápido de Cloudflare, sin cuenta ni puertos abiertos) y muestra un enlace de invitación. Sin ese enlace la app es invisible: el servidor no responde nada y cierra la conexión, así que la dirección parece apagada (el webhook de pagos solo queda accesible si Mercado Pago está configurado). La beta solo está en línea mientras el script corre en esta computadora, y la dirección cambia cada vez que inicia. El código de invitación se conserva entre reinicios; `INVITE=tu-codigo-secreto ./start_beta.sh` lo elige a mano (16+ caracteres) y `NEW_INVITE=1 ./start_beta.sh` genera uno nuevo e invalida los enlaces anteriores. Requiere `.venv` y el binario `cloudflared` en `.tools/` (el script indica cómo obtenerlos).
 
-## Beta en línea 24/7 (Render, plan gratuito)
-
-`render.yaml` (en la raíz) despliega la beta en Render sin depender de esta computadora. En Render: **New → Blueprint**, elige este repositorio y escribe los dos secretos que pide: `MARKETLENS_BETA_TOKEN` (código de invitación, 16+ caracteres) y `MARKETLENS_TRIAL_PASSWORD` (contraseña del perfil `prueba.avanzado`). El enlace para compartir es `https://<servicio>.onrender.com/?invite=<código>`; sin él la app no responde. Si falta el código, el servidor se niega a arrancar.
-
-Límites del plan gratuito: el servicio se duerme tras 15 minutos sin visitas (la siguiente visita tarda ~1 minuto) y el disco se reinicia al dormir o redesplegar, así que las cuentas creadas por visitantes se borran; el perfil de prueba se vuelve a crear en cada arranque. Los planes usan el pago simulado, sin cobros.
-
 ## Informe comparativo
 
 El informe (`/informe`) compara 2 o 3 activos en sus fechas de cotización comunes, con base 100. Está disponible en todos los planes con los mismos permisos que el panel: Gratis ve la gráfica; Básico agrega rendimiento acumulado y CAGR; Intermedio/Avanzado agregan volatilidad, caída máxima y Sharpe. Cada activo muestra su moneda de cotización y, si las monedas son distintas (por ejemplo MXN y USD), el informe lo advierte porque no se aplica conversión cambiaria.

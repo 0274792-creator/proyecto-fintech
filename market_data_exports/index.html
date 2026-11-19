@@ -81,7 +81,7 @@
     .line-chart-path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
     .line-chart-path.primary { stroke: #f3f3f3; }
     .line-chart-path.secondary { stroke: #777; stroke-dasharray: 6 4; }
-    .line-chart-point { fill: white; stroke: #08090e; stroke-width: 2; cursor: crosshair; }
+    .line-chart-point { stroke: #08090e; stroke-width: 2; cursor: crosshair; }
     .line-chart-hover { stroke: #aaa; stroke-width: 1; stroke-dasharray: 3 4; }
     .chart-options { display: flex; align-items: center; flex-wrap: wrap; gap: 11px; }
     .chart-options label { color: var(--muted); font-size: 10px; }
@@ -147,16 +147,12 @@
     .line-chart { display: block; width: 100%; height: clamp(270px, 38vw, 390px); margin-top: 12px; overflow: visible; }
     .line-chart-grid { stroke: #2a2b32; stroke-width: 1; }
     .line-chart-path { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
-    .line-chart-path.primary { stroke: #f3f3f3; }
-    .line-chart-path.secondary { stroke: #858585; stroke-dasharray: 6 4; }
-    .line-chart-path.positive { stroke: #a9e3bf; }
-    .line-chart-path.negative { stroke: #e2a2a2; }
-    .line-chart-path.positive.secondary { stroke: #91c9a4; stroke-dasharray: 4 3; }
-    .line-chart-path.negative.secondary { stroke: #c78888; stroke-dasharray: 4 3; }
-    .line-chart-path.secondary.positive { stroke: #84bd98; }
-    .line-chart-path.secondary.negative { stroke: #be8585; }
+    .line-chart-path { stroke-width: 2.6; }
+    .comparison-legend { gap: 14px; font-size: 11px; color: #ddd; }
+    .comparison-legend i.asset-swatch { width: 18px; height: 4px; border-radius: 2px; background: var(--swatch); }
+    .comparison-legend i.asset-swatch.dashed { background: repeating-linear-gradient(90deg, var(--swatch) 0 5px, transparent 5px 8px); }
     .line-chart-axis { fill: #999; font-size: 10px; font-family: inherit; }
-    .line-chart-point { fill: white; stroke: #08090e; stroke-width: 2; cursor: crosshair; }
+    .line-chart-point { stroke: #08090e; stroke-width: 2; cursor: crosshair; }
     .line-chart-hover { stroke: #999; stroke-width: 1; stroke-dasharray: 3 4; }
     .chart-options { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
     .chart-options label { color: var(--muted); font-size: 10px; }
@@ -233,7 +229,9 @@
     .plain-card span { display: block; margin-top: 6px; color: var(--muted); font-size: 11px; line-height: 1.55; }
     .plain-takeaway { margin-top: 14px !important; padding-top: 13px; border-top: 1px solid #32333b; color: #eee !important; }
     .help-details { margin-top: 15px; border-top: 1px solid #2f3037; }
-    .help-details summary { padding: 13px 0 2px; color: #eee; cursor: pointer; font-size: 11px; font-weight: 650; }
+    /* The question hugs its own text (a pill), so the liquid cursor wraps the real shape, not a full-width bar. */
+    .help-details summary { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 9px 0 0 -12px; padding: 6px 12px; border-radius: 999px; color: #eee; cursor: pointer; font-size: 11px; font-weight: 650; transition: background-color .2s ease; }
+    .help-details summary:hover, .help-details[open] > summary { background: rgba(255,255,255,.05); }
     .help-content { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding-top: 12px; }
     .help-item { color: var(--muted); font-size: 11px; line-height: 1.6; }
     .help-item strong { color: #eee; }
@@ -1877,6 +1875,7 @@
             label.setAttribute('x', 8);
             label.setAttribute('y', y + 3);
             label.setAttribute('class', 'risk-chart-label');
+            label.style.fill = assetColor(metric.asset);
             label.textContent = metric.asset;
             const track = document.createElementNS(svgNS, 'line');
             track.setAttribute('x1', includeZero ? plotLeft : plotLeft);
@@ -1896,6 +1895,7 @@
             bar.setAttribute('y1', y);
             bar.setAttribute('y2', y);
             bar.setAttribute('class', 'risk-bar-value');
+            bar.style.stroke = assetColor(metric.asset);
             const detail = document.createElementNS(svgNS, 'title');
             detail.textContent = `${metric.asset}: ${formatValue(value)}${suffix}`;
             bar.append(detail);
@@ -2090,6 +2090,24 @@
     }
 
     const svgNS = 'http://www.w3.org/2000/svg';
+    // One color per selected asset, the same in every chart (and in the printable report).
+    // Blue and orange first: they stay distinct for color-blind viewers; lines 3-5 also get a dash pattern.
+    const ASSET_COLORS = ['#8aafff', '#ffb86b', '#4ce0b7', '#ff7aa8', '#c9a7ff'];
+    const ASSET_DASHES = ['', '', '10 5', '3 5', '14 5 3 5'];
+    function assetIndex(asset) {
+      const order = lastResult?.assets || [];
+      const index = order.indexOf(asset);
+      return index >= 0 ? index : 0;
+    }
+    function assetColor(asset) { return ASSET_COLORS[assetIndex(asset) % ASSET_COLORS.length]; }
+    function assetDash(asset) { return ASSET_DASHES[assetIndex(asset) % ASSET_DASHES.length]; }
+    function assetSwatch(asset) {
+      const swatch = document.createElement('i');
+      swatch.className = 'asset-swatch';
+      swatch.style.setProperty('--swatch', assetColor(asset));
+      if (assetDash(asset)) swatch.classList.add('dashed');
+      return swatch;
+    }
     // modeTouched: the user picked Precio/Comparar themselves; otherwise 2+ assets default to the comparison.
     const lineChartState = { result: null, points: [], series: [], modeTouched: false };
 
@@ -2216,29 +2234,22 @@
         svg.append(label);
       }
 
-      const colors = ['primary', 'secondary'];
-      series.forEach((item, index) => {
-        for (let pointIndex = 1; pointIndex < item.points.length; pointIndex += 1) {
-          const previous = item.points[pointIndex - 1];
-          const current = item.points[pointIndex];
-          const segment = document.createElementNS(svgNS, 'line');
-          segment.setAttribute('x1', x(pointIndex - 1));
-          segment.setAttribute('y1', y(previous.value));
-          segment.setAttribute('x2', x(pointIndex));
-          segment.setAttribute('y2', y(current.value));
-          segment.setAttribute('class', `line-chart-path ${colors[index % colors.length]} ${current.value >= previous.value ? 'positive' : 'negative'}`);
-          segment.setAttribute('role', 'img');
-          segment.setAttribute('aria-label', `${item.asset}, ${current.value >= previous.value ? 'subió' : 'bajó'} el ${current.date}`);
-          svg.append(segment);
-        }
+      series.forEach((item) => {
+        const color = assetColor(item.asset);
+        const path = document.createElementNS(svgNS, 'polyline');
+        path.setAttribute('points', item.points.map((point, pointIndex) => `${x(pointIndex)},${y(point.value)}`).join(' '));
+        path.setAttribute('class', 'line-chart-path');
+        path.style.stroke = color;
+        if (assetDash(item.asset)) path.setAttribute('stroke-dasharray', assetDash(item.asset));
+        const change = ((item.points.at(-1).raw / item.points[0].raw) - 1) * 100;
+        path.setAttribute('role', 'img');
+        path.setAttribute('aria-label', `${item.asset}: ${change >= 0 ? 'subió' : 'bajó'} ${formatValue(Math.abs(change))}% en el periodo`);
+        svg.append(path);
 
         const legendItem = document.createElement('span');
-        const swatch = document.createElement('i');
-        swatch.className = index ? 'secondary' : '';
         const legendText = document.createElement('span');
-        const change = ((item.points.at(-1).raw / item.points[0].raw) - 1) * 100;
         legendText.textContent = `${item.asset} · ${change >= 0 ? '+' : ''}${formatValue(change)}%`;
-        legendItem.append(swatch, legendText);
+        legendItem.append(assetSwatch(item.asset), legendText);
         legend.append(legendItem);
 
         const sampleStep = Math.max(1, Math.floor(item.points.length / 30));
@@ -2249,6 +2260,7 @@
           marker.setAttribute('cy', y(point.value));
           marker.setAttribute('r', 3.5);
           marker.setAttribute('class', 'line-chart-point');
+          marker.style.fill = color;
           marker.setAttribute('tabindex', '0');
           marker.setAttribute('aria-label', `${item.asset}, ${point.date}, ${normalized ? `índice ${formatValue(point.value)} desde base 100` : `cierre ${formatValue(point.raw)}`}`);
           const title = document.createElementNS(svgNS, 'title');
@@ -2264,15 +2276,6 @@
         });
       });
 
-      const upLegend = document.createElement('span');
-      const upSwatch = document.createElement('i');
-      upSwatch.className = 'up';
-      upLegend.append(upSwatch, document.createTextNode('Subió ese día'));
-      const downLegend = document.createElement('span');
-      const downSwatch = document.createElement('i');
-      downSwatch.className = 'down';
-      downLegend.append(downSwatch, document.createTextNode('Bajó ese día'));
-      legend.append(upLegend, downLegend);
 
       lineChartState.points = dates;
       lineChartState.series = series;
