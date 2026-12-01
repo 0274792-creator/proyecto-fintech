@@ -71,7 +71,7 @@ Against our own numbers:
 ## 6. Trademark and intellectual property
 
 - **Trademark:** other software products already use the name "MarketLens".
-  - **Before spending on the brand,** search IMPI's MARCia database for classes 9 (software) and 42 (online services). If the name is taken in those classes, rename before launch.
+  - **Before spending on the brand,** search IMPI's MARCia database for classes 36 (financial information services) and 42 (software as a service). If the name is taken in those classes, rename before launch.
   - **Filing cost:** MXN 2,813.77 per class online (MXN 3,126.41 with IVA at the window, 2026 tariff), so about MXN 5,628 for two classes. This is in the model's launch costs.
 - **Code:** both founders assign the code and the brand to the company when it is incorporated.
 - **Market data:** belongs to the providers. MarketLens only licenses it.

@@ -145,7 +145,7 @@ INPUTS = [
      "Praxium Consultores, costo de constituir una S.A.P.I.: MXN 25,000 a 50,000 en CDMX (praxiumconsultores.com/blog/cuanto-cuesta-constituir-sapi-notario)"),
     ("impi", "Registro de marca IMPI por clase (en línea)", 2813.77, "MXN/clase", NUM2, "input",
      "IMPI, tarifa 2026 de solicitud de marca: MXN 3,126.41 con IVA, 10% menos en Marca en Línea (elimparcial.com, 14/07/2026)"),
-    ("impi_n", "Clases de marca a registrar (9 software y 42 servicios)", 2, "clases", NUM, "input", "Clasificación de Niza: clase 9 (software) y clase 42 (servicios en línea)"),
+    ("impi_n", "Clases de marca a registrar (36 y 42)", 2, "clases", NUM, "input", "Clasificación de Niza: clase 36 (información financiera) y clase 42 (software como servicio)"),
     ("launch", "Lanzamiento: avisos legales, diseño y otros (único)", 70000, "MXN", NUM, "input", None),
     ("capex", "Equipo de cómputo (inicio)", 60000, "MXN", NUM, "input", None),
     ("life", "Vida útil del equipo", 36, "meses", NUM, "input", "Ley del ISR, art. 34 fr. VII: 30% anual para equipo de cómputo (≈ 3.3 años)"),
