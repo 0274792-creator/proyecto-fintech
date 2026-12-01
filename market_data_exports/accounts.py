@@ -27,6 +27,15 @@ PBKDF2_ITERATIONS = 600_000
 SESSION_TTL = timedelta(days=30)
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 MIN_PASSWORD, MAX_PASSWORD = 8, 128
+# Version of the terms and privacy notice a new account accepts (stored with the account).
+TERMS_VERSION = "2026-11"
+# Words people pick first. A password that is only one of these plus digits or
+# symbols ("contrasena-1", "Password2026!") is refused.
+COMMON_PASSWORDS = frozenset({
+    "password", "contrasena", "contraseña", "qwerty", "qwertyuiop", "abc", "abcdef", "iloveyou",
+    "admin", "letmein", "welcome", "bienvenido", "marketlens", "mexico", "hola", "holamundo",
+    "teamo", "usuario", "user", "test", "prueba", "secreto", "clave",
+})
 # Failed sign-ins allowed per (username, client) inside the window before a lockout.
 MAX_FAILURES, FAILURE_WINDOW_SECONDS = 5, 15 * 60
 
@@ -79,6 +88,11 @@ def initialize_accounts(db_path: Path | str | None = None) -> None:
                 CREATE INDEX IF NOT EXISTS saved_comparisons_user ON saved_comparisons(user_id);
                 """
             )
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(users)")}
+            if "terms_version" not in columns:
+                connection.execute("ALTER TABLE users ADD COLUMN terms_version TEXT")
+            if "terms_accepted_at" not in columns:
+                connection.execute("ALTER TABLE users ADD COLUMN terms_accepted_at TEXT")
         _initialized.add(key)
 
 
@@ -111,12 +125,25 @@ def verify_password(password: str, stored: str) -> bool:
 _DUMMY_HASH = hash_password(secrets.token_urlsafe(16), iterations=PBKDF2_ITERATIONS)
 
 
+def check_password_rule(password: str, username: str = "") -> None:
+    """New passwords: 8-128 characters, at least one letter and one number, and not
+    built on the username or a very common password."""
+    if not isinstance(password, str) or not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        raise AuthError(f"La contraseña debe tener de {MIN_PASSWORD} a {MAX_PASSWORD} caracteres.")
+    if not any(ch.isalpha() for ch in password) or not any(ch.isdigit() for ch in password):
+        raise AuthError("La contraseña debe incluir al menos una letra y un número.")
+    lowered = password.lower()
+    if username and len(username) >= 3 and username.strip().lower() in lowered:
+        raise AuthError("La contraseña no puede contener tu nombre de usuario.")
+    if "".join(ch for ch in lowered if ch.isalpha()) in COMMON_PASSWORDS:
+        raise AuthError("Esa contraseña es demasiado común. Elige otra.")
+
+
 def _validate(username: str, password: str) -> tuple[str, str]:
     username = (username or "").strip()
     if not USERNAME_PATTERN.fullmatch(username):
         raise AuthError("El usuario debe tener de 3 a 32 caracteres: letras, números, punto, guion o guion bajo.")
-    if not isinstance(password, str) or not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
-        raise AuthError(f"La contraseña debe tener de {MIN_PASSWORD} a {MAX_PASSWORD} caracteres.")
+    check_password_rule(password, username)
     return username, password
 
 
@@ -172,9 +199,11 @@ def is_account_billing_id(billing_id: str, db_path: Path | str | None = None) ->
 
 
 def create_account(
-    username: str, password: str, visitor_id: str | None = None, db_path: Path | str | None = None
+    username: str, password: str, visitor_id: str | None = None, db_path: Path | str | None = None,
+    terms_version: str | None = None,
 ) -> dict[str, Any]:
-    """Create an account. The current anonymous visitor's usage/plan carries over when unclaimed."""
+    """Create an account. The current anonymous visitor's usage/plan carries over when unclaimed.
+    ``terms_version`` records which terms and privacy notice the person accepted at sign-up."""
     username, password = _validate(username, password)
     initialize_accounts(db_path)
     password_hash = hash_password(password)
@@ -183,8 +212,10 @@ def create_account(
             raise AuthError("Ese nombre de usuario ya existe. Elige otro o inicia sesión.")
         billing_id = visitor_id if visitor_id and not _billing_id_taken(connection, visitor_id) else secrets.token_urlsafe(32)
         cursor = connection.execute(
-            "INSERT INTO users (username, password_hash, billing_id, created_at) VALUES (?, ?, ?, ?)",
-            (username, password_hash, billing_id, _now().isoformat()),
+            "INSERT INTO users (username, password_hash, billing_id, created_at, terms_version, terms_accepted_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (username, password_hash, billing_id, _now().isoformat(),
+             terms_version, _now().isoformat() if terms_version else None),
         )
         user_id = cursor.lastrowid
     return {"id": user_id, "username": username, "billing_id": billing_id}
@@ -248,10 +279,9 @@ def change_password(user_id: int, current_password: str, new_password: str,
                     keep_token: str | None = None, db_path: Path | str | None = None) -> None:
     """Change the password after checking the current one; other sessions are signed out."""
     initialize_accounts(db_path)
-    if not isinstance(new_password, str) or not MIN_PASSWORD <= len(new_password) <= MAX_PASSWORD:
-        raise AuthError(f"La nueva contraseña debe tener de {MIN_PASSWORD} a {MAX_PASSWORD} caracteres.")
     with _connect(db_path) as connection:
-        row = connection.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+        row = connection.execute("SELECT username, password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
+        check_password_rule(new_password, row["username"] if row else "")
         if row is None or not verify_password(current_password or "", row["password_hash"]):
             raise AuthError("La contraseña actual no es correcta.")
         if verify_password(new_password, row["password_hash"]):

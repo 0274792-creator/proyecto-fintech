@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import pandas as pd
 
 from accounts import (
+    TERMS_VERSION,
     AuthError,
     TooManyAttempts,
     authenticate,
@@ -57,6 +58,10 @@ import snapshots
 HOST = os.environ.get("MARKETLENS_BIND_HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8000"))
 PAGE_PATH = Path(__file__).with_name("index.html")
+LEGAL_PAGES = {
+    "/privacidad": Path(__file__).with_name("legal") / "privacidad.html",
+    "/terminos": Path(__file__).with_name("legal") / "terminos.html",
+}
 LOGO_PATH = Path(__file__).with_name("marketlens-orbital-logo.png")
 HERO_GIF_PATH = Path(__file__).with_name("marketlens-hero-orbit-rotate.gif")
 USER_COOKIE = "marketlens_visitor"
@@ -172,7 +177,7 @@ def currency_map(data: pd.DataFrame) -> dict[str, str]:
 
 def source_label(saved_assets: list[str]) -> str:
     if not saved_assets:
-        return "Yahoo Finance · yfinance"
+        return "Yahoo Finance · datos históricos"
     when = snapshots.saved_on() or "fecha desconocida"
     return f"Copia guardada de Yahoo Finance ({when}) · sin conexión al proveedor"
 
@@ -250,6 +255,8 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             return
         if request.path in {"/", "/index.html"}:
             self._send_file()
+        elif request.path in LEGAL_PAGES:
+            self._send_legal(LEGAL_PAGES[request.path])
         elif request.path == "/marketlens-orbital-logo.png":
             self._send_logo()
         elif request.path == "/marketlens-hero-orbit-rotate.gif":
@@ -388,6 +395,19 @@ class MarketLensHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def _send_legal(self, path: Path) -> None:
+        """Privacy notice and terms: static pages, readable without an account."""
+        try:
+            content = path.read_bytes()
+        except OSError:
+            self.send_error(500, "No se pudo cargar el documento.")
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
     def _send_logo(self) -> None:
         try:
             content = LOGO_PATH.read_bytes()
@@ -501,7 +521,7 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             return
 
         if export:
-            content = data.to_csv(index=False).encode("utf-8-sig")
+            content = data.to_csv(index=False, float_format="%.4f").encode("utf-8-sig")
             try:
                 usage = (
                     account_status(self._user_id())
@@ -671,7 +691,10 @@ class MarketLensHandler(BaseHTTPRequestHandler):
             username = str(payload.get("username", ""))
             password = str(payload.get("password", ""))
             if action == "signup":
-                user = create_account(username, password, visitor_id=self._visitor_id())
+                if payload.get("accept_terms") is not True:
+                    raise AuthError("Para crear tu cuenta acepta los Términos y condiciones y el Aviso de privacidad.")
+                user = create_account(username, password, visitor_id=self._visitor_id(),
+                                      terms_version=TERMS_VERSION)
             else:
                 user = authenticate(username, password, client=self._client_ip())
         except TooManyAttempts as exc:

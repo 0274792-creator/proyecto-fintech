@@ -408,13 +408,13 @@ def render_report_html(report: dict, access: dict | None = None) -> str:
 <section aria-labelledby="method-heading">
 <h2 id="method-heading">Metodología y limitaciones</h2>
 <p class="fine-print">
-Fuente: Yahoo Finance mediante yfinance. Los instrumentos se comparan exclusivamente en fechas de cotización coincidentes, excluyendo días sin precios válidos. Los retornos diarios y la volatilidad se calculan sobre esas sesiones, con 252 sesiones por año. El CAGR utiliza días calendario transcurridos y no constituye una predicción. Para cada activo se usaron: {basis}.
+Fuente: Yahoo Finance. Los instrumentos se comparan exclusivamente en fechas de cotización coincidentes, excluyendo días sin precios válidos. Los retornos diarios y la volatilidad se calculan sobre esas sesiones, con 252 sesiones por año. El CAGR utiliza días calendario transcurridos. Para cada activo se usaron: {basis}.
 </p>
 <p class="fine-print">
-No se incluyen impuestos, comisiones, costos de compraventa, inflación ni efectos cambiarios. Los resultados pueden cambiar por ajustes de datos, dividendos, disponibilidad del proveedor y sesgos de selección. La comparación de precios no representa el desempeño de una cartera concreta. Ningún resultado garantiza desempeño futuro ni es una señal de compra/venta.
+No se incluyen impuestos, comisiones, costos de compraventa, inflación ni efectos cambiarios. Los resultados pueden cambiar por ajustes de datos, dividendos, disponibilidad del proveedor y sesgos de selección. La comparación de precios no representa el desempeño de una cartera concreta.
 </p>
 </section>
-<div class="footer">MarketLens · Informe experimental para evaluación del producto. Verifica la información con fuentes oficiales antes de utilizarla profesionalmente.</div>
+<div class="footer">MarketLens muestra datos históricos con fines informativos. No es asesoría ni una recomendación de inversión: el pasado no predice resultados futuros.</div>
 </main>
 </body>
 </html>"""

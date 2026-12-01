@@ -144,7 +144,7 @@ class AnalyticsTests(unittest.TestCase):
 class SavedComparisonAndAccountTests(_ServerTestCase):
     def signed_in(self, username: str = "lucia") -> Browser:
         browser = Browser(self.base)
-        browser.call("POST", "/api/auth/signup", {"username": username, "password": "contrasena-1"})
+        browser.call("POST", "/api/auth/signup", {"username": username, "password": "tasa-cetes-1", "accept_terms": True})
         return browser
 
     def test_save_list_and_delete_comparisons(self) -> None:
@@ -170,11 +170,11 @@ class SavedComparisonAndAccountTests(_ServerTestCase):
         browser = self.signed_in()
         wrong = browser.call("POST", "/api/account/password", {"current_password": "nope-nope", "new_password": "nueva-clave-2"})
         self.assertEqual(wrong[0], 400)
-        ok = browser.call("POST", "/api/account/password", {"current_password": "contrasena-1", "new_password": "nueva-clave-2"})
+        ok = browser.call("POST", "/api/account/password", {"current_password": "tasa-cetes-1", "new_password": "nueva-clave-2"})
         self.assertEqual(ok[0], 200)
         self.assertEqual(browser.call("GET", "/api/account")[1]["user"], {"username": "lucia"})  # still signed in
         fresh = Browser(self.base)
-        self.assertEqual(fresh.call("POST", "/api/auth/login", {"username": "lucia", "password": "contrasena-1"})[0], 401)
+        self.assertEqual(fresh.call("POST", "/api/auth/login", {"username": "lucia", "password": "tasa-cetes-1"})[0], 401)
         self.assertEqual(fresh.call("POST", "/api/auth/login", {"username": "lucia", "password": "nueva-clave-2"})[0], 200)
 
         self.assertEqual(browser.call("POST", "/api/account/delete", {"password": "wrong-pass"})[0], 400)
@@ -182,6 +182,38 @@ class SavedComparisonAndAccountTests(_ServerTestCase):
         self.assertEqual((status, account["user"]), (200, None))
         self.assertEqual(Browser(self.base).call("POST", "/api/auth/login",
                                                  {"username": "lucia", "password": "nueva-clave-2"})[0], 401)
+
+
+class SignUpRulesAndLegalPagesTests(_ServerTestCase):
+    def test_sign_up_requires_accepting_terms_and_records_them(self) -> None:
+        browser = Browser(self.base)
+        status, body = browser.call("POST", "/api/auth/signup", {"username": "mario", "password": "tasa-cetes-1"})
+        self.assertEqual(status, 400)
+        self.assertIn("Términos", body["error"])
+        status, _ = browser.call("POST", "/api/auth/signup",
+                                 {"username": "mario", "password": "tasa-cetes-1", "accept_terms": True})
+        self.assertEqual(status, 201)
+        import accounts
+        with accounts._connect() as connection:
+            row = connection.execute("SELECT terms_version, terms_accepted_at FROM users WHERE username = 'mario'").fetchone()
+        self.assertEqual(row["terms_version"], accounts.TERMS_VERSION)
+        self.assertTrue(row["terms_accepted_at"])
+
+    def test_password_rule_goes_beyond_length(self) -> None:
+        def sign_up(username: str, password: str) -> int:
+            return Browser(self.base).call("POST", "/api/auth/signup",
+                                           {"username": username, "password": password, "accept_terms": True})[0]
+        self.assertEqual(sign_up("nora", "solamenteletras"), 400)     # no number
+        self.assertEqual(sign_up("nora", "1234567890"), 400)          # no letter
+        self.assertEqual(sign_up("nora", "nora-2026-x"), 400)         # contains the username
+        self.assertEqual(sign_up("nora", "Contrasena-2026"), 400)     # common word plus digits
+        self.assertEqual(sign_up("nora", "oro-vs-sp500"), 201)
+
+    def test_privacy_notice_and_terms_are_public_pages(self) -> None:
+        for path, text in [("/privacidad", "derechos ARCO"), ("/terminos", "IVA incluido")]:
+            status, body = Browser(self.base).call("GET", path)
+            self.assertEqual(status, 200)
+            self.assertIn(text, body["html"])
 
 
 if __name__ == "__main__":

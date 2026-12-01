@@ -88,7 +88,7 @@ class _ServerTestCase(unittest.TestCase):
 class AccountFlowTests(_ServerTestCase):
     def test_signup_login_and_plan_follow_the_account_across_browsers(self) -> None:
         laptop = Browser(self.base)
-        status, account = laptop.call("POST", "/api/auth/signup", {"username": "ana.lopez", "password": "s3guro-largo"})
+        status, account = laptop.call("POST", "/api/auth/signup", {"username": "ana.lopez", "password": "s3guro-largo", "accept_terms": True})
         self.assertEqual(status, 201)
         self.assertEqual(account["user"], {"username": "ana.lopez"})
         self.assertEqual(account["checkout_mode"], "simulated")
@@ -106,7 +106,7 @@ class AccountFlowTests(_ServerTestCase):
 
     def test_signout_returns_the_browser_to_a_free_anonymous_visitor(self) -> None:
         browser = Browser(self.base)
-        browser.call("POST", "/api/auth/signup", {"username": "beto", "password": "contrasena-1"})
+        browser.call("POST", "/api/auth/signup", {"username": "beto", "password": "tasa-cetes-1", "accept_terms": True})
         browser.call("POST", "/api/billing/simulate", {"plan_id": "advanced"})
         status, account = browser.call("POST", "/api/auth/logout")
         self.assertEqual(status, 200)
@@ -116,7 +116,7 @@ class AccountFlowTests(_ServerTestCase):
 
     def test_switch_and_cancel_simulated_plans(self) -> None:
         browser = Browser(self.base)
-        browser.call("POST", "/api/auth/signup", {"username": "carla", "password": "contrasena-2"})
+        browser.call("POST", "/api/auth/signup", {"username": "carla", "password": "tasa-cetes-2", "accept_terms": True})
         self.assertEqual(browser.call("POST", "/api/billing/simulate", {"plan_id": "basic"})[1]["plan_id"], "basic")
         self.assertEqual(browser.call("POST", "/api/billing/simulate", {"plan_id": "advanced"})[1]["plan_id"], "advanced")
         status, account = browser.call("POST", "/api/billing/cancel")
@@ -126,23 +126,23 @@ class AccountFlowTests(_ServerTestCase):
 
     def test_rejects_duplicate_usernames_bad_input_and_wrong_passwords(self) -> None:
         browser = Browser(self.base)
-        self.assertEqual(browser.call("POST", "/api/auth/signup", {"username": "dani", "password": "contrasena-3"})[0], 201)
-        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "DANI", "password": "otra-clave-9"})[0], 400)
-        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "a b", "password": "contrasena-3"})[0], 400)
-        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "eva", "password": "corta"})[0], 400)
+        self.assertEqual(browser.call("POST", "/api/auth/signup", {"username": "dani", "password": "tasa-cetes-3", "accept_terms": True})[0], 201)
+        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "DANI", "password": "otra-clave-9", "accept_terms": True})[0], 400)
+        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "a b", "password": "tasa-cetes-3", "accept_terms": True})[0], 400)
+        self.assertEqual(Browser(self.base).call("POST", "/api/auth/signup", {"username": "eva", "password": "corta", "accept_terms": True})[0], 400)
         status, body = Browser(self.base).call("POST", "/api/auth/login", {"username": "dani", "password": "incorrecta"})
         self.assertEqual(status, 401)
         self.assertIn("incorrectos", body["error"])
         self.assertEqual(Browser(self.base).call("POST", "/api/auth/login", {"username": "nadie", "password": "incorrecta"})[0], 401)
 
     def test_locks_out_after_repeated_failures(self) -> None:
-        Browser(self.base).call("POST", "/api/auth/signup", {"username": "fer", "password": "contrasena-4"})
+        Browser(self.base).call("POST", "/api/auth/signup", {"username": "fer", "password": "tasa-cetes-4", "accept_terms": True})
         attacker = Browser(self.base)
         codes = [attacker.call("POST", "/api/auth/login", {"username": "fer", "password": f"mal-{i}-xx"})[0] for i in range(6)]
         self.assertEqual(codes[:5], [401] * 5)
         self.assertEqual(codes[5], 429)
         # Even the right password is refused during the lockout.
-        self.assertEqual(attacker.call("POST", "/api/auth/login", {"username": "fer", "password": "contrasena-4"})[0], 429)
+        self.assertEqual(attacker.call("POST", "/api/auth/login", {"username": "fer", "password": "tasa-cetes-4"})[0], 429)
 
     def test_plan_changes_require_sign_in_and_same_origin(self) -> None:
         anonymous = Browser(self.base)
@@ -150,12 +150,12 @@ class AccountFlowTests(_ServerTestCase):
         self.assertEqual(status, 401)
         self.assertEqual(body["code"], "login_required")
         self.assertEqual(anonymous.call("POST", "/api/billing/checkout", {"plan_id": "basic", "email": "a@b.co"})[1]["code"], "login_required")
-        self.assertEqual(anonymous.call("POST", "/api/auth/signup", {"username": "gaby", "password": "contrasena-5"},
+        self.assertEqual(anonymous.call("POST", "/api/auth/signup", {"username": "gaby", "password": "tasa-cetes-5", "accept_terms": True},
                                         origin="https://evil.example")[0], 403)
 
     def test_simulated_checkout_is_refused_when_mercado_pago_is_configured_or_not_local(self) -> None:
         browser = Browser(self.base)
-        browser.call("POST", "/api/auth/signup", {"username": "hugo", "password": "contrasena-6"})
+        browser.call("POST", "/api/auth/signup", {"username": "hugo", "password": "tasa-cetes-6", "accept_terms": True})
         with patch.dict("os.environ", {"MP_ACCESS_TOKEN": "token", "MARKETLENS_PUBLIC_URL": "https://marketlens.example"}):
             status, account = browser.call("GET", "/api/account")
             self.assertEqual(account["checkout_mode"], "mercado_pago")
@@ -170,7 +170,7 @@ class AccountFlowTests(_ServerTestCase):
         visitor_id = next(c.value for c in browser.jar if c.name == "marketlens_visitor")
         billing.record_download(visitor_id)
         billing.record_download(visitor_id)
-        status, account = browser.call("POST", "/api/auth/signup", {"username": "iris", "password": "contrasena-7"})
+        status, account = browser.call("POST", "/api/auth/signup", {"username": "iris", "password": "tasa-cetes-7", "accept_terms": True})
         self.assertEqual(status, 201)
         self.assertEqual(account["downloads_used"], 2)
 
@@ -206,7 +206,7 @@ class BetaGateAndTrialTests(_ServerTestCase):
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.url.endswith("/?x=1"))   # invite removed from the address
             self.assertEqual(guest.call("GET", "/api/account")[0], 200)
-            self.assertEqual(guest.call("POST", "/api/auth/signup", {"username": "zed", "password": "contrasena-9"})[0], 201)
+            self.assertEqual(guest.call("POST", "/api/auth/signup", {"username": "zed", "password": "tasa-cetes-9", "accept_terms": True})[0], 201)
 
         with patch.dict("os.environ", {"MARKETLENS_BETA_TOKEN": "invite-abc-123", "MP_ACCESS_TOKEN": "x",
                                        "MARKETLENS_PUBLIC_URL": "https://beta.example"}):

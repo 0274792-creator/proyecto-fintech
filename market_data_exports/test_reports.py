@@ -82,7 +82,7 @@ class ReportTests(unittest.TestCase):
         html = render_report_html(report)
         self.assertIn("window.print()", html)
         self.assertIn("Rendimiento y riesgo comparados", html)
-        self.assertIn("Yahoo Finance mediante yfinance", html)
+        self.assertIn("Fuente: Yahoo Finance.", html)
         self.assertIn("<svg", html)
         self.assertIn("No se incluyen impuestos", html)
 

@@ -12,7 +12,7 @@
 4. The cleaned data is exported to CSV (web) or CSV/XLS (standalone script).
 5. The exported data can support the user's later review of trends, historical performance, and asset comparisons.
 
-The web MVP lets users select up to five assets, either configured defaults or symbols found through search, and choose dates. Symbols are validated against a conservative pattern; free text and multi-symbol strings are rejected. It includes a real-data table, OHLC candlesticks, CSV export, monthly quotas, tiered historical analytics, and a printable comparison report for 2–3 assets. When compared assets are quoted in different currencies, the report warns that no FX conversion is applied, and beta/alpha are omitted for assets quoted in a different currency than the S&P 500 benchmark.
+The web MVP opens on the comparison screen and lets users select up to five assets, either configured defaults or symbols found through search, and choose dates. Symbols are validated against a conservative pattern; free text and multi-symbol strings are rejected. It includes a real-data table, OHLC candlesticks, CSV export, monthly quotas, tiered historical analytics, and a printable comparison report for 2–3 assets. When compared assets are quoted in different currencies, the report warns that no FX conversion is applied, and beta/alpha are omitted for assets quoted in a different currency than the S&P 500 benchmark.
 
 ## MVP subscription proposal (not commercially validated)
 - Free: 5 CSV downloads/month; historical data and candlesticks
@@ -28,20 +28,21 @@ The web MVP lets users select up to five assets, either configured defaults or s
 - A server-controlled `MARKETLENS_DEMO=true` preview lets reviewers simulate each plan's feature visibility locally; it does not change subscription state, quotas, checkout, or payment status.
 - Proposed feature gates: free = historical data/candles, currency conversion and saved comparisons (with an account); Basic = cumulative/annualized returns, inflation-adjusted returns and the "if you had invested" simulator; Intermediate = patterns, historical scenarios, full risk metrics (Sharpe/Sortino/alpha over CETES or T-bill) and the correlation table; Advanced inherits Intermediate features and has unlimited exports.
 - Users can change their password (other sessions are signed out) or delete their account and saved comparisons; both require the current password.
+- New passwords need 8+ characters with at least one letter and one number, may not contain the username, and may not be a common word plus digits or symbols.
+- Sign-up shows a short privacy notice and requires accepting the terms and conditions (`/terminos`) and the privacy notice (`/privacidad`); the accepted version and date are stored on the account.
+- The app opens on the comparison (search above a base-100 chart); one investment disclaimer lives in the footer of every page.
 
-## Approved base-case unit economics
-- CAC = MXN 3,000
-- ARPU = MXN 600/month
-- Gross Margin = 72%
-- Contribution Margin = MXN 432/month
-- Monthly Churn = 4%
-- Customer Lifetime = 25 months
-- LTV = MXN 10,800
-- LTV/CAC = 3.6x
-- CAC Payback = 6.9 months
-- AUM = N/A
-- Fee on AUM = N/A
-- Assets per user = N/A
+## Base-case unit economics (from `modelo/MarketLens_Modelo_Financiero.xlsx`)
+The model is the single source for these numbers; each input lives once in its Inputs tab with its source.
+- Plan prices MXN 249 / 499 / 999 with IVA; mix 60/30/10 → average MXN 399 with IVA, ARPU net of IVA = MXN 343.97/month
+- Contribution after Mercado Pago (2.89%) and support = MXN 287.43/month (83.6%)
+- Monthly churn = 6% (ChartMogul 5.6%, Recurly B2C 6.5%) → customer lifetime 16.7 months
+- LTV = MXN 4,791
+- Blended CAC = MXN 1,496 in 2027, falling to MXN 555 in 2030 as content and university channels grow (paid social alone: MXN 4,875, so it stays capped)
+- LTV/CAC 2027 = 3.2x; CAC payback = 5.2 months
+- Gross margin rises from 38% (2027) to 77% (2030) once the fixed data license is spread
+- EBITDA and net income turn positive in 2030; seed round MXN 4.6M (lowest cash point plus 20%)
+- AUM = N/A (no custody)
 
 ## Technology stack actually used in this repository
 - Python 3.12 (code also runs on 3.9+)

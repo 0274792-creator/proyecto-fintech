@@ -1,5 +1,8 @@
 # FIN506 Project Submission Report
 
+> **Superseded on 30 Nov 2026.** The figures in this file are the August 2026 version (ARPU MXN 600, churn 4%, CAC MXN 3,000). The current numbers come from `modelo/MarketLens_Modelo_Financiero.xlsx`, summarized in AGENTS.md, LEGAL.md and PROBLEM_VALIDATION.md.
+
+
 ## 1. Executive Summary
 
 This project is a Wealthtech market-data and investment-analytics MVP. Its local web interface lets a visitor select assets and dates, retrieve historical data through yfinance, inspect a table/chart, and export CSV. SQLite tracks monthly download quotas; paid-plan logic unlocks cumulative and annualized historical return metrics. Mercado Pago recurring preapproval and webhook verification are implemented but inactive until deployment credentials and a public HTTPS URL are configured. The prototype uses an anonymous browser cookie, not verified account identities, so it is not ready for production billing or reliable quota enforcement. Custody, portfolio management and trade execution remain out of scope.

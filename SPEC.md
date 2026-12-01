@@ -11,28 +11,31 @@ This is a Wealthtech analytics/data prototype because it supports investment res
 
 ## Current product scope
 ### IMPLEMENTED
-- Interactive selection of up to five assets (configured defaults or symbols found through Yahoo Finance search) and dates in a local web interface
-- Historical data retrieval through yfinance
-- Data cleaning, normalization, combination, and sorting with pandas
-- Historical price table, close-price chart and OHLC candlesticks based on returned data
-- In-memory 15-minute cache of downloaded history to avoid repeated provider requests
-- Quote currency per instrument; currency-mismatch warning in comparisons
-- Download of filtered data as CSV
-- Existing standalone CSV and XLS export script
-- Monthly download tracking with a free quota and three subscription tiers
-- Cumulative and annualized return metrics for subscribed tiers
-- Printable comparison report for 2–3 assets, gated by plan (free: chart; Basic: + returns/CAGR; Intermediate+: + volatility, drawdown, Sharpe)
-- Mercado Pago recurring preapproval checkout; subscription status changes only through signed webhooks; unconfirmed checkouts expire after 1 hour (pending deployment configuration)
+- First screen is the comparison: search box, selected assets, dates and currency above a base-100 chart with one color per asset (S&P 500 and GLD load by default); every new query stays on that chart
+- Search of any Yahoo Finance symbol (validated against a conservative pattern) plus configured defaults; up to five assets per comparison
+- Historical data retrieval through yfinance, with an in-memory 15-minute cache and a saved offline copy (`snapshots/`) when the provider fails
+- Data cleaning, normalization, combination and sorting with pandas; every row carries its quote currency
+- Optional conversion of all prices to MXN or USD with daily Yahoo Finance exchange rates
+- Charts: base-100 comparison, closing price and OHLC candlesticks with volume
+- Analytics by plan: cumulative and annualized returns, inflation-adjusted returns and an "if you had invested" simulator (Basic+); volatility, maximum drawdown, Sharpe/Sortino/alpha over CETES or T-bill, correlation table, historical scenarios and pattern annotations (Intermediate+)
+- Printable comparison report for 2–3 assets with the same plan gates
+- CSV download with currency column and monthly quotas (5 / 20 / 100 / unlimited)
+- Accounts: sign-up and sign-in with username and password (PBKDF2-SHA256, 30-day HttpOnly session, lockout after 5 failed attempts); password rule of 8+ characters with a letter and a number, not containing the username nor a common word; password change and account deletion
+- Plans and quotas belong to the account, so they follow the user to any browser; saved comparisons per account
+- Privacy notice (`/privacidad`, LFPDPPP 2025 art. 15) and terms and conditions (`/terminos`); a short privacy notice and a required acceptance checkbox at sign-up (art. 16), with the accepted version and date stored on the account
+- Prices shown with IVA included (LFPC art. 7 Bis); one disclaimer in the footer of every page
+- Mercado Pago recurring preapproval checkout; subscription status changes only through signed webhooks; unconfirmed checkouts expire after 1 hour (pending deployment configuration). Locally, a clearly labelled simulated checkout changes the plan without any charge
 
 ### PLANNED
-- Verified user accounts
-- A licensed market-data source before charging for exports
+- A licensed market-data provider before charging for exports (Yahoo Finance data cannot be resold)
+- Email verification and password reset
+- Public deployment with a stable URL
 
 ### OUT OF SCOPE
 - Asset custody
 - Portfolio management
 - Trade execution
-- Verified user accounts and production billing until payment setup and deployment are complete
+- Personalized investment advice: recommendations or model portfolios based on a user's profile, and buy/sell alerts (would require registration as an investment adviser with the CNBV, LMV art. 225)
 
 ## Target user
 - Retail investors who want simple access to market and asset data
@@ -40,11 +43,11 @@ This is a Wealthtech analytics/data prototype because it supports investment res
 - Analysts reviewing market trends across multiple instruments
 
 ## Core flow
-1. Default assets and ticker fallbacks are configured in `ASSET_TICKERS`; users can also search and add other symbols.
-2. The app fetches the historical data from Yahoo Finance (free) through yfinance.
-3. The dataset is cleaned and normalized into a consistent structure.
-4. The cleaned output is exported to CSV (web) or CSV and Excel (standalone script).
-5. The exported dataset can support the user's later review of trends, asset movement and historical performance.
+1. The user opens the app on the comparison screen, searches for assets (or picks defaults) and chooses dates and a display currency.
+2. The app fetches the historical data from Yahoo Finance (free) through yfinance, or from the saved copy if the provider fails.
+3. The dataset is cleaned, normalized and, if requested, converted to MXN or USD.
+4. The comparison chart, summary, analytics and report are shown according to the user's plan.
+5. The user can save the comparison to their account and export the rows to CSV within the plan's monthly quota.
 
 ## Technical architecture
 The local Python HTTP server serves the web interface and its data endpoints. The interface sends asset and inclusive date filters to `market_data_download.py`, which retrieves market data through yfinance. pandas normalizes the results and returns them to the browser for the table and charts, or exports the filtered rows as CSV. The standalone script also retains CSV and XLS exports through pandas and xlwt. The local interface is a development MVP, not a production deployment.
@@ -62,25 +65,7 @@ The web MVP downloads the selected historical rows as CSV. The standalone script
 Each row in the exported dataset represents one trading day for one asset. A row contains the date, the asset label, the ticker, the quote currency, the daily price points (open, high, low, close), and the trading volume. This makes it easy to compare how different assets evolved over time in a single table.
 
 ## Monetization model
-This project is modeled as a subscription-based Wealthtech analytics product. The base case assumes:
-- Product price / ARPU = MXN 600/month
-- Gross Margin = 72%
-- Monthly Churn = 4%
-- CAC = MXN 3,000, calculated from project assumptions
-
-## Approved base-case unit economics
-- CAC = MXN 3,000
-- ARPU = MXN 600/month
-- Gross Margin = 72%
-- Contribution Margin = MXN 432/month
-- Monthly Churn = 4%
-- Customer Lifetime = 25 months
-- LTV = MXN 10,800
-- LTV/CAC = 3.6x
-- CAC Payback = 6.9 months
-- AUM = N/A
-- Fee on AUM = N/A
-- Assets per user = N/A
+Monthly subscriptions with IVA included: Básico MXN 249, Intermedio MXN 499, Avanzado MXN 999 (net of IVA: 214.66, 430.17, 861.21). Users come from three channels modelled month by month (paid social, content/SEO, university alliances), convert from free sign-up to a paid plan at 6% and cancel at 6% a month. All figures, sources and unit economics are in `modelo/MarketLens_Modelo_Financiero.xlsx`; see AGENTS.md for the summary.
 
 ## Closed dependency list
 The project currently depends on the following libraries:

@@ -1,5 +1,8 @@
 # METRICS_DEFENSE.md
 
+> **Superseded on 30 Nov 2026.** The figures in this file are the August 2026 version (ARPU MXN 600, churn 4%, CAC MXN 3,000). The current numbers come from `modelo/MarketLens_Modelo_Financiero.xlsx`, summarized in AGENTS.md, LEGAL.md and PROBLEM_VALIDATION.md.
+
+
 ## CAC
 - Definition: Customer acquisition cost; the cost to acquire one paying customer.
 - Formula: Monthly ad spend ÷ paying customers
