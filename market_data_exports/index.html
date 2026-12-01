@@ -605,6 +605,9 @@
     #page-home .line-chart-panel { margin-top: 14px; }
     .saved-panel.standalone { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .home-heading { display: flex; align-items: center; gap: 22px; }
+    .home-logo { width: 96px; height: 96px; flex: none; border-radius: 22px; object-fit: cover; background: #05060a; box-shadow: 0 0 32px rgba(170,196,255,.14); }
+    @media (max-width: 640px) { .home-logo { width: 64px; height: 64px; border-radius: 16px; } .home-heading { gap: 14px; } }
   </style>
 </head>
 <body>
@@ -642,7 +645,7 @@
     </aside>
 
     <section class="app-page is-active" id="page-home" data-page-section="home" aria-labelledby="page-title">
-    <div class="page-heading compact"><div class="eyebrow">COMPARAR</div><h1 id="page-title">Compara activos de México y EE. UU.</h1><p>Busca un activo, elige el periodo y mira cómo se movieron desde un mismo punto de partida, en pesos o dólares.</p></div>
+    <div class="page-heading compact home-heading"><img class="home-logo" src="/marketlens-hero-orbit-rotate.gif" alt="Emblema de MarketLens" width="96" height="96"><div><div class="eyebrow">COMPARAR</div><h1 id="page-title">Compara activos de México y EE. UU.</h1><p>Busca un activo, elige el periodo y mira cómo se movieron desde un mismo punto de partida, en pesos o dólares.</p></div></div>
     <section class="workspace" aria-label="Elige qué comparar">
       <form id="query-form">
         <div class="filter-grid">
