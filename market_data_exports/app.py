@@ -852,14 +852,20 @@ def _prepare_hosted_beta() -> None:
     if trial_password:
         from create_trial_account import create_trial
         username = os.environ.get("MARKETLENS_TRIAL_USERNAME", "prueba.avanzado").strip()
-        result = create_trial(username, trial_password)
-        print(f"Perfil de prueba listo: {result['username']} ({result['plan']})")
+        try:
+            result = create_trial(username, trial_password)
+        except Exception as exc:  # keep the site up; say why the profile is missing
+            print(f"No se pudo crear el perfil de prueba {username}: {exc}", flush=True)
+        else:
+            print(f"Perfil de prueba listo: {result['username']} ({result['plan']})", flush=True)
+    else:
+        print("MARKETLENS_TRIAL_PASSWORD no está configurada: no se crea el perfil de prueba.", flush=True)
 
 
 def main() -> None:
     _prepare_hosted_beta()
     server = ThreadingHTTPServer((HOST, PORT), MarketLensHandler)
-    print(f"MarketLens está disponible en http://{HOST}:{PORT}")
+    print(f"MarketLens está disponible en http://{HOST}:{PORT}", flush=True)
     print("Presiona Ctrl+C para detener la aplicación.")
     try:
         server.serve_forever()

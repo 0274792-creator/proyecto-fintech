@@ -16,6 +16,9 @@ services:
         value: 3.12.8
       - key: MARKETLENS_BIND_HOST
         value: 0.0.0.0
+      # Show start-up messages in Render's logs right away.
+      - key: PYTHONUNBUFFERED
+        value: "1"
       # Test account for reviewers (prueba.avanzado, Advanced plan). The free disk
       # resets on every restart, so the account is recreated at startup.
       - key: MARKETLENS_TRIAL_PASSWORD
