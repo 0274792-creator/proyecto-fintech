@@ -224,21 +224,21 @@ class BetaGateAndTrialTests(_ServerTestCase):
                                        "MARKETLENS_TRIAL_PASSWORD": "clave-tres-789"}):
             app._prepare_hosted_beta()
         status, account = Browser(self.base).call("POST", "/api/auth/login",
-                                                  {"username": "prueba.avanzado", "password": "clave-tres-789"})
+                                                  {"username": "prueba.avanzada", "password": "clave-tres-789"})
         self.assertEqual(status, 200)
 
     def test_trial_profile_is_created_on_advanced_and_can_be_reset(self) -> None:
         from create_trial_account import create_trial
 
-        first = create_trial("prueba.avanzado", "clave-uno-123")
+        first = create_trial("prueba.avanzada", "clave-uno-123")
         self.assertTrue(first["created"])
         self.assertEqual(first["plan"], "Avanzado")
         self.assertIsNone(first["downloads_limit"])
-        again = create_trial("prueba.avanzado", "clave-dos-456")
+        again = create_trial("prueba.avanzada", "clave-dos-456")
         self.assertFalse(again["created"])
         browser = Browser(self.base)
-        self.assertEqual(browser.call("POST", "/api/auth/login", {"username": "prueba.avanzado", "password": "clave-uno-123"})[0], 401)
-        status, account = browser.call("POST", "/api/auth/login", {"username": "prueba.avanzado", "password": "clave-dos-456"})
+        self.assertEqual(browser.call("POST", "/api/auth/login", {"username": "prueba.avanzada", "password": "clave-uno-123"})[0], 401)
+        status, account = browser.call("POST", "/api/auth/login", {"username": "prueba.avanzada", "password": "clave-dos-456"})
         self.assertEqual(status, 200)
         self.assertEqual(account["plan_id"], "advanced")
         self.assertTrue(account["analytics_enabled"])

@@ -19,8 +19,10 @@ services:
       # Show start-up messages in Render's logs right away.
       - key: PYTHONUNBUFFERED
         value: "1"
-      # Test account for reviewers (prueba.avanzado, Advanced plan). The free disk
+      # Test account for reviewers (prueba.avanzada, Advanced plan). The free disk
       # resets on every restart, so the account is recreated at startup.
+      - key: MARKETLENS_TRIAL_USERNAME
+        value: prueba.avanzada
       - key: MARKETLENS_TRIAL_PASSWORD
         sync: false
       # Plans use the clearly labelled no-charge checkout; Mercado Pago stays off.

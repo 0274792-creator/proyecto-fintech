@@ -39,7 +39,7 @@ Los botones de los planes piden iniciar sesión y luego:
 
 ### Perfil de prueba del plan Avanzado
 
-Para demostraciones, `python create_trial_account.py` (desde esta carpeta, con el Python de `../.venv`) crea o restablece la cuenta `prueba.avanzado` en el plan Avanzado con un pago simulado y muestra una contraseña aleatoria una sola vez. Usa `--username` y `--password` para elegir otros datos.
+Para demostraciones, `python create_trial_account.py` (desde esta carpeta, con el Python de `../.venv`) crea o restablece la cuenta `prueba.avanzada` en el plan Avanzado con un pago simulado y muestra una contraseña aleatoria una sola vez. Usa `--username` y `--password` para elegir otros datos.
 
 ## Beta privada con enlace
 

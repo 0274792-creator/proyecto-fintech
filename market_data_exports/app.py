@@ -851,7 +851,7 @@ def _prepare_hosted_beta() -> None:
     trial_password = os.environ.get("MARKETLENS_TRIAL_PASSWORD", "").strip()
     if trial_password:
         from create_trial_account import create_trial
-        username = os.environ.get("MARKETLENS_TRIAL_USERNAME", "prueba.avanzado").strip()
+        username = os.environ.get("MARKETLENS_TRIAL_USERNAME", "prueba.avanzada").strip()
         try:
             result = create_trial(username, trial_password)
         except Exception as exc:  # keep the site up; say why the profile is missing

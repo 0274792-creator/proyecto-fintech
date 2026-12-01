@@ -1,7 +1,7 @@
 """Create (or reset) a MarketLens trial profile on the Advanced plan.
 
 Usage (from market_data_exports/):
-    python create_trial_account.py                       # username "prueba.avanzado", random password
+    python create_trial_account.py                       # username "prueba.avanzada", random password
     python create_trial_account.py --username demo --password "mi-clave-segura"
 
 The plan is activated as a simulated (no-charge) subscription. The password is
@@ -40,7 +40,7 @@ def create_trial(username: str, password: str, plan_id: str = "advanced") -> dic
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--username", default="prueba.avanzado")
+    parser.add_argument("--username", default="prueba.avanzada")
     parser.add_argument("--password", default=None, help="Defaults to a random password printed once.")
     parser.add_argument("--plan", default="advanced", choices=sorted(billing.PLANS))
     args = parser.parse_args()
